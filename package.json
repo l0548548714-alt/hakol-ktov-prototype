@@ -1,0 +1,12 @@
+{
+  "name": "hakol-ktov-prototype",
+  "version": "1.0.0",
+  "private": true,
+  "description": "אבטיפוס אינטראקטיבי · הקול כתוב",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
