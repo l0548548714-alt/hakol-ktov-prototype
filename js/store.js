@@ -1,12 +1,20 @@
 /* ============================================================
    STORE — real per-account state. Lessons, transcripts, glossary,
-   reviews and drafts belong to the signed-in user.
+   reviews and drafts belong to the signed-in user and are saved in
+   the account itself (Firestore, users/{uid}); localStorage is only
+   the offline cache, so clearing the browser does not lose anything.
    ============================================================ */
 import { GLOSSARY } from './data.js';
 import { profileOf, getUser } from './auth.js';
 import { STORE_PREFIX } from './config.js';
+import { loadStudio, saveStudio } from './cloud.js';
+
+/* Firestore caps one document at 1 MiB; keep headroom for the wrapper. */
+const LIMIT = 900_000;
+const SAVE_DELAY = 700;
 
 const clone = v => JSON.parse(JSON.stringify(v));
+const emit = detail => { try { window.dispatchEvent(new CustomEvent('akol:store', { detail })); } catch { /* no window */ } };
 
 function defaults(user) {
   const profile = profileOf(user);
@@ -28,43 +36,66 @@ function defaults(user) {
     reviews: {},
     comments: [],
     viewAs: 'owner',
-    helpSeen: false
+    helpSeen: false,
+    savedAt: 0
+  };
+}
+
+/* One shape for both the local cache and the cloud document. */
+function merge(saved, user) {
+  const base = defaults(user);
+  if (!saved || typeof saved !== 'object') return base;
+  return {
+    ...base,
+    ...saved,
+    user: { ...base.user, ...(saved.user || {}), uid: base.user.uid, email: base.user.email || saved.user?.email },
+    settings: { ...base.settings, ...(saved.settings || {}) },
+    lessons: Array.isArray(saved.lessons) ? saved.lessons : [],
+    transcripts: saved.transcripts && typeof saved.transcripts === 'object' ? saved.transcripts : {},
+    glossary: Array.isArray(saved.glossary) && saved.glossary.length ? saved.glossary : base.glossary,
+    comments: Array.isArray(saved.comments) ? saved.comments : [],
+    savedAt: Number(saved.savedAt) || 0
   };
 }
 
 const keyFor = user => `${STORE_PREFIX}:${user?.uid || 'guest'}`;
 
-function load(user) {
-  const base = defaults(user);
+function loadLocal(user) {
   try {
     const raw = localStorage.getItem(keyFor(user));
-    if (!raw) return base;
-    const parsed = JSON.parse(raw);
-    return {
-      ...base,
-      ...parsed,
-      user: { ...base.user, ...(parsed.user || {}), uid: base.user.uid, email: base.user.email || parsed.user?.email },
-      settings: { ...base.settings, ...(parsed.settings || {}) },
-      lessons: Array.isArray(parsed.lessons) ? parsed.lessons : [],
-      transcripts: parsed.transcripts || {},
-      glossary: Array.isArray(parsed.glossary) && parsed.glossary.length ? parsed.glossary : base.glossary,
-      comments: Array.isArray(parsed.comments) ? parsed.comments : []
-    };
+    return raw ? merge(JSON.parse(raw), user) : defaults(user);
   } catch {
-    return base;
+    return defaults(user);
   }
 }
 
 export const store = {
   state: defaults(getUser()),
+  limit: LIMIT,
+
+  /* idle | syncing | saved | error */
+  syncState: 'idle',
+  lastError: null,
+  lastSavedAt: 0,
+  _timer: null,
+  _pushing: false,
+  _queued: false,
+  _errorShown: false,
 
   init(user) {
-    this.state = load(user);
+    this._cancel();
+    this.state = loadLocal(user);
+    this.syncState = 'idle';
+    this.lastError = null;
+    this.lastSavedAt = this.state.savedAt || 0;
     return this.state;
   },
 
-  save() {
-    try { localStorage.setItem(keyFor(getUser()), JSON.stringify(this.state)); } catch { /* storage full */ }
+  /* every write: cache locally first, then push to the account shortly after */
+  save({ silent = false, stamp = true } = {}) {
+    if (stamp) this.state.savedAt = Date.now();
+    try { localStorage.setItem(keyFor(getUser()), JSON.stringify(this.state)); } catch { /* cache full — the cloud copy is the real one */ }
+    if (!silent) this._schedule();
   },
 
   update(mutator) {
@@ -76,6 +107,7 @@ export const store = {
   reset() {
     const user = getUser();
     this.state = defaults(user);
+    this.state.savedAt = Date.now();
     try { localStorage.removeItem(keyFor(user)); } catch { /* ignore */ }
     this.save();
     return this.state;
@@ -123,6 +155,93 @@ export const store = {
   /* lessons that actually have a transcript, newest first */
   transcribed() {
     return this.state.lessons.filter(l => this.state.transcripts[l.id]);
+  },
+
+  /* ---------------- cloud ---------------- */
+
+  bytes() {
+    try { return new TextEncoder().encode(JSON.stringify(this.state)).length; } catch { return 0; }
+  },
+
+  _cancel() {
+    if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+  },
+
+  _schedule() {
+    this._cancel();
+    this._timer = setTimeout(() => { this._timer = null; this.push(); }, SAVE_DELAY);
+  },
+
+  /* send the current state to the account's document */
+  async push() {
+    const user = getUser();
+    if (!user) return { ok: false };
+    this._cancel();
+    if (this._pushing) { this._queued = true; return { ok: false, error: 'busy' }; }
+    if (!this.state.savedAt) this.state.savedAt = Date.now();
+    const size = this.bytes();
+    if (size > LIMIT) {
+      this.syncState = 'error';
+      this.lastError = 'size';
+      emit({ type: 'push-error', error: 'size', size, limit: LIMIT });
+      return { ok: false, error: 'size' };
+    }
+    this._pushing = true;
+    this.syncState = 'syncing';
+    try {
+      await saveStudio(user.uid, this.state, this.state.savedAt);
+      this.syncState = 'saved';
+      this.lastError = null;
+      this.lastSavedAt = this.state.savedAt;
+      this._errorShown = false;
+      emit({ type: 'pushed', at: this.lastSavedAt, size });
+      return { ok: true };
+    } catch (err) {
+      this.syncState = 'error';
+      this.lastError = err?.code || 'network';
+      emit({ type: 'push-error', error: this.lastError, size });
+      return { ok: false, error: this.lastError };
+    } finally {
+      this._pushing = false;
+      if (this._queued) { this._queued = false; setTimeout(() => this.push(), 0); }
+    }
+  },
+
+  flush() {
+    this._cancel();
+    return this.push();
+  },
+
+  /* load the account's copy; adopt it when this device does not have anything newer */
+  async sync() {
+    const user = getUser();
+    if (!user || !user.uid) return false;
+    this.syncState = 'syncing';
+    emit({ type: 'syncing' });
+    try {
+      const remote = await loadStudio(user.uid);
+      const remoteAt = remote?.savedAt || 0;
+      const localAt = this.state.savedAt || 0;
+      /* the account wins unless this device has edits the account has not seen */
+      if (remote && remoteAt >= localAt) {
+        this.state = merge(remote.state, user);
+        this.state.savedAt = remoteAt;
+        this.save({ silent: true, stamp: false });
+        this.syncState = 'saved';
+        this.lastSavedAt = remoteAt;
+        this.lastError = null;
+        if (remoteAt > localAt) emit({ type: 'remote-applied', at: remoteAt });
+        return remoteAt > localAt;
+      }
+      const res = await this.push();
+      if (!res.ok && res.error && res.error !== 'busy') emit({ type: 'sync-error', error: res.error });
+      return false;
+    } catch (err) {
+      this.syncState = 'error';
+      this.lastError = err?.code || 'network';
+      emit({ type: 'sync-error', error: this.lastError });
+      return false;
+    }
   }
 };
 

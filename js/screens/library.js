@@ -23,9 +23,10 @@ function filtered() {
 
 function card(l) {
   const [tone, label] = toneOf(l.status);
+  const tags = Array.isArray(l.tags) ? l.tags : [];
   return `<article class="lesson-card" data-id="${l.id}">
-    <div class="lesson-card__cover lesson-card__cover--${l.cover}">
-      <span>${esc((l.tags[0] || 'שיעור'))}</span>
+    <div class="lesson-card__cover lesson-card__cover--${l.cover || 'violet'}">
+      <span>${esc((tags[0] || 'שיעור'))}</span>
       <span class="badge badge--${tone === 'neutral' ? 'gold' : tone}">${label}</span>
     </div>
     <div class="lesson-card__body">
@@ -36,7 +37,7 @@ function card(l) {
         <span>${icon('clock', 11)} ${fmtDuration(l.duration)}</span>
         ${l.words ? `<span>·</span><span>${l.words.toLocaleString('he-IL')} מילים</span>` : ''}
       </div>
-      <div class="lesson-card__tags">${l.tags.slice(0, 3).map(t => `<span class="lesson-card__tag">${esc(t)}</span>`).join('')}</div>
+      <div class="lesson-card__tags">${tags.slice(0, 3).map(t => `<span class="lesson-card__tag">${esc(t)}</span>`).join('')}</div>
     </div>
     <div class="lesson-card__foot">
       <button class="btn btn--sm" data-open="${l.id}">${icon('play', 12)} פתח</button>

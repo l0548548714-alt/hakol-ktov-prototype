@@ -287,6 +287,7 @@ async function boot() {
   store.init(getUser());
   if (!location.hash) navigate(getUser() ? '/dashboard' : '/login', { replace: true });
   renderRoute();
+  if (getUser()) store.sync();
 
   watch(user => {
     const prevUid = store.state.user.uid || null;
@@ -296,8 +297,31 @@ async function boot() {
     const route = parseRoute();
     if (!user && !SCREENS[route.path]?.bare) { navigate('/login', { replace: true }); return; }
     renderRoute();
+    if (user) store.sync();
   });
 }
+
+/* ---------------- account sync ---------------- */
+window.addEventListener('akol:store', e => {
+  const d = e.detail || {};
+  if (d.type === 'remote-applied') {
+    renderRoute();
+    toast('השיעורים נטענו מהחשבון שלך', 'ok', { duration: 2400 });
+  }
+  if (d.type === 'push-error') {
+    if (d.error === 'size') {
+      toast('אין מקום לשמור עוד שיעורים בחשבון (תקרת 1MB בתוכנית החינמית) — כדאי למחוק שיעורים ישנים.', 'err', { duration: 9000 });
+    } else {
+      toast('השמירה בשרת נכשלה — השינויים שמורים במחשב ויישלחו כשהחיבור יחזור.', 'err', { duration: 7000 });
+    }
+  }
+});
+
+/* coming back to the tab: pull anything written on another device */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && getUser()) store.sync();
+});
+window.addEventListener('pagehide', () => { store.flush(); });
 
 window.addEventListener('hashchange', renderRoute);
 boot();

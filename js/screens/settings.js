@@ -16,6 +16,18 @@ const SECTIONS = [
   { id: 'shortcuts', label: 'קיצורי דרך', icon: 'keyboard' }
 ];
 
+function syncText() {
+  const kb = Math.max(1, Math.round(store.bytes() / 1024));
+  const size = `${kb} KB מתוך ~1 MB`;
+  const label = {
+    syncing: 'מסנכרן…',
+    saved: 'מעודכן בחשבון',
+    error: store.lastError === 'size' ? 'אין מקום בחשבון' : 'שמירה נכשלה — נשמר במחשב',
+    idle: 'ממתין לסנכרון'
+  }[store.syncState] || 'מעודכן בחשבון';
+  return `${label} · ${size}`;
+}
+
 export function render() {
   const st = store.state;
   const s = st.settings;
@@ -24,7 +36,7 @@ export function render() {
     <div>
       <div class="eyebrow">הגדרות</div>
       <h1 class="page-title">העדפות העבודה</h1>
-      <p class="page-sub">פרופיל, מפתח Gemini, ברירות מחדל לתמלול ותצוגה. ההעדפות נשמרות בחשבון הזה בדפדפן.</p>
+      <p class="page-sub">פרופיל, מפתח Gemini, ברירות מחדל לתמלול ותצוגה. השיעורים והתמלולים נשמרים בחשבון שלך בענן ומסונכרנים לכל מחשב.</p>
     </div>
     <div class="page-head__actions">
       <span class="badge badge--${hasApiKey() ? 'green' : 'amber'}">${icon(hasApiKey() ? 'checkCircle' : 'alert', 11)} ${hasApiKey() ? 'מפתח API מחובר' : 'חסר מפתח API'}</span>
@@ -186,13 +198,19 @@ export function render() {
       <section class="set-section card card--pad" id="sec-data">
         <div class="section-head"><h2>נתונים וחשבון</h2><div class="spacer"></div><span class="tiny muted">${esc(st.user.email || '')}</span></div>
         <div class="set-row">
-          <div class="set-row__text"><b>הנתונים שלך</b><span>${store.state.lessons.length} שיעורים · ${store.state.glossary.length} מונחים · ${Object.keys(store.state.transcripts || {}).length} תמלולים — נשמרים בחשבון הזה בדפדפן</span></div>
+                      <div class="set-row__text"><b>הנתונים שלך</b><span>${store.state.lessons.length} שיעורים · ${store.state.glossary.length} מונחים · ${Object.keys(store.state.transcripts || {}).length} תמלולים — נשמרים בחשבון שלך בענן</span></div>
           <div class="set-row__control">
             <button class="btn btn--sm" id="exportData">${icon('download', 14)} ייצוא JSON</button>
           </div>
         </div>
+        <div class="set-row">
+          <div class="set-row__text"><b>שמירה בענן</b><span id="syncStateText">${syncText()}</span></div>
+          <div class="set-row__control">
+            <button class="btn btn--sm" id="syncNow">${icon('database', 14)} סנכרון עכשיו</button>
+          </div>
+        </div>
         <div class="set-row" style="border-top:0">
-          <div class="set-row__text"><b>מחיקת כל השיעורים</b><span>מוחק מהדפדפן את השיעורים, התמלולים וההקלטות. המילון נשמר.</span></div>
+          <div class="set-row__text"><b>מחיקת כל השיעורים</b><span>מוחק מהחשבון את השיעורים והתמלולים, ומהמחשב הזה את ההקלטות. המילון נשמר.</span></div>
           <div class="set-row__control">
             <button class="btn btn--sm btn--danger" id="resetDemo">${icon('trash', 14)} מחיקת השיעורים</button>
           </div>
@@ -206,7 +224,7 @@ export function render() {
         <div class="danger-zone" style="margin-top:6px">
           <div>
             <b>איפה נשמרים הדברים</b>
-            <span>החשבון מנוהל ב-Firebase של המערכת. השיעורים, התמלולים והקלטות נשמרים בדפדפן הזה (localStorage + IndexedDB) — לא בשרת.</span>
+            <span>השיעורים והתמלולים נשמרים בענן בחשבון שלך (Firebase Firestore, תוכנית חינמית) — אפשר להתחבר מכל מחשב ולמצוא אותם. קבצי ההקלטה עצמם נשמרים במחשב הזה (IndexedDB), כי אחסון קבצים אינו כלול בתוכנית החינמית.</span>
           </div>
         </div>
       </section>
@@ -333,6 +351,16 @@ export function mount(root) {
     store.update(s => { s.fontSize = v; });
   });
 
+  $('#syncNow').addEventListener('click', async () => {
+    const btn = $('#syncNow');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> מסנכרן…';
+    await store.sync();
+    const ok = store.syncState === 'saved';
+    toast(ok ? 'הכל מעודכן בחשבון' : 'הסנכרון נכשל — השינויים שמורים במחשב', ok ? 'ok' : 'err', { duration: 4000 });
+    setTimeout(() => window.dispatchEvent(new HashChangeEvent('hashchange')), 700);
+  });
+
   $('#exportData').addEventListener('click', () => {
     download('hakol-ktov-data.json', JSON.stringify(store.state, null, 2), 'application/json');
     toast('הנתונים יוצאו לקובץ', 'ok');
@@ -341,7 +369,7 @@ export function mount(root) {
   $('#resetDemo').addEventListener('click', async () => {
     const ok = await confirmDialog({
       title: 'למחוק את כל השיעורים?',
-      body: 'השיעורים, התמלולים וההקלטות יימחקו מהדפדפן הזה. המילון וההעדפות יישארו.',
+      body: 'השיעורים והתמלולים יימחקו מהחשבון (ומכל מחשב), וההקלטות מהמחשב הזה. המילון וההעדפות יישארו.',
       confirmLabel: 'מחיקה', danger: true
     });
     if (!ok) return;
