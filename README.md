@@ -5,6 +5,10 @@
 **כתובת חיה:** https://hakol-ktov-studio.onrender.com
 (הכתובת הקודמת, https://hakol-ktov-prototype.onrender.com, מגישה את אותה מערכת ומפנה את ה-API לשירות החי.)
 
+**בתוך האתר הרשמי:** https://akol-catuv.web.app/studio/ — הסטודיו מוגש מאותו דומיין מאושר ב-Firebase, ולכן כניסת Google עובדת שם. הכניסה מוסתרת: כפתור עגול קטן בתחתית דף הנחיתה (`index.html` של האתר החי) פותח חלון קוד; הקוד הנוכחי `7700` (נשמר כ-SHA-256 בקובץ).
+
+הסנכרון נעשה בסקריפט אחד: `node scripts/sync-site.mjs` מעתיק את `index.html`, `css/` ו-`js/` אל `files (3)/studio/` ומפנה את `API_BASE` לשירות ב-Render; אחריו `cd "files (3)" && firebase deploy --only hosting`.
+
 ## מה עובד
 
 | יכולות | איך זה עובד |
@@ -66,12 +70,13 @@ node server.js            # http://127.0.0.1:8899
 
 **עדכון גרסה:** `git push` ואז Manual Deploy → Deploy latest commit בכל אחד מהשירותים (למאגר ציבורי אין auto-deploy ללא Blueprint).
 
-### הגדרה חד-פעמית ב-Firebase (לכניסת Google)
+### כניסת Google
 
-כניסה עם דוא״ל וסיסמה עובדת מכל דומיין. כניסת Google דורשת להוסיף את הדומיינים ב-Firebase Console → Authentication → Settings → Authorized domains:
+כניסה עם דוא״ל וסיסמה עובדת מכל דומיין. כניסת Google דורשת דומיין שמופיע ב-Firebase Console → Authentication → Settings → Authorized domains, ולכן היא עובדת בכתובת שבתוך האתר הרשמי:
 
-- `hakol-ktov-studio.onrender.com`
-- `hakol-ktov-prototype.onrender.com`
+- `akol-catuv.web.app` (מאושר מראש) → https://akol-catuv.web.app/studio/
+
+בכתובות Render (`hakol-ktov-studio.onrender.com`, `hakol-ktov-prototype.onrender.com`) אפשר להתחבר בדוא״ל וסיסמה; כניסת Google שם תחזיר `auth/unauthorized-domain` עד שהדומיינים יוספו לרשימה למעלה.
 
 ## מגבלות ידועות
 
@@ -80,7 +85,7 @@ node server.js            # http://127.0.0.1:8899
 - קבצי ההקלטה (השמע) נשמרים ב-IndexedDB במחשב הזה בלבד, כי Firebase Storage דורש שדרוג תוכנית; במחשב אחר התמלול נפתח בלי נגן השמע.
 - עמוד השיעור הציבורי (`#/p/...`) מציג שיעור מהדפדפן שבו הוא נוצר.
 - המשימות מחזיקות בזיכרון השרת; restart של השירות מאבד משימה בתהליך (התמלול עצמו עדיין רץ בגוגל).
-- כניסת Google דורשת שהדומיין יהיה ברשימת ה-Authorized domains בפרויקט Firebase.
+- כניסת Google עובדת רק מדומיין מאושר — בפועל ב-https://akol-catuv.web.app/studio/.
 - לא הורץ audit נגישות מלא (Lighthouse/axe).
 
 ## מבנה

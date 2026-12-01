@@ -5,7 +5,7 @@
 
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyDuBYzETko98s5kYirX1kaDU8Cc4mXW6Ok',
-  authDomain: 'akol-catuv.web.app',
+  authDomain: 'akol-catuv.firebaseapp.com',
   projectId: 'akol-catuv',
   storageBucket: 'akol-catuv.firebasestorage.app',
   messagingSenderId: '730890634118',

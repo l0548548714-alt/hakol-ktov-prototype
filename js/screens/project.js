@@ -110,7 +110,7 @@ export function render() {
       <div class="card card--pad">
         <div class="issue issue--warn">${icon('alert', 15, 'issue__icon')}<div><b>השיעורים נשמרים בדפדפן</b><span>אין עדיין מסד נתונים בענן — שיעור שנוצר במחשב אחד לא ייפתח באחר.</span></div></div>
         <div class="issue issue--warn">${icon('alert', 15, 'issue__icon')}<div><b>מפתח Gemini אישי נדרש</b><span>התמלול והצ׳אט רצים על המפתח של המשתמש, כמו באתר החי.</span></div></div>
-        <div class="issue issue--ok">${icon('checkCircle', 15, 'issue__icon')}<div><b>האתר החי לא נגעתי בו</b><span>akol-catuv.web.app לא שונה — רק פרויקט Firebase שלו משמש לאימות.</span></div></div>
+        <div class="issue issue--ok">${icon('checkCircle', 15, 'issue__icon')}<div><b>הסטודיו יושב בתוך האתר החי</b><span>akol-catuv.web.app/studio — כניסה מוסתרת בקוד מהדף הראשי.</span></div></div>
         <div class="issue issue--info">${icon('info', 15, 'issue__icon')}<div><b>נגישות — כיסוי חלקי</b><span>תווי aria ופוקוס קיימים; לא הורץ audit מלא (Lighthouse/axe).</span></div></div>
       </div>
 
@@ -167,7 +167,7 @@ export function mount(root) {
       'הקול כתוב — דוח מערכת',
       `הושלמו ${PROJECT_TASKS.filter(t => t[3] === 'הושלם').length} מתוך ${PROJECT_TASKS.length} משימות.`,
       'אימות Firebase, תמלול Gemini דרך שרת Node, נגן מסונכרן, תור אימות, צ׳אט וייצוא — פעילים.',
-      'האתר החי akol-catuv.web.app לא שונה.',
+      'הסטודיו מוגש מתוך akol-catuv.web.app/studio (כניסה בקוד מהדף הראשי).',
       'מגבלות: שיעורים נשמרים בדפדפן; מפתח Gemini אישי נדרש; אין עדיין מסד נתונים בענן.'
     ].join('\n');
     try { await navigator.clipboard.writeText(text); toast('הדוח הועתק', 'ok'); }
