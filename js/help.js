@@ -17,15 +17,15 @@ export const HELP = {
       'השתמש ב־Ctrl+K לחיפוש מהיר בכל המערכת.'
     ],
     tip: 'אם אתה לא בטוח מה לעשות עכשיו — פתח את כרטיס „הצעד הבא” ופשוט בצע אותו.',
-    actions: [{ label: 'פתיחת שיעור לדוגמה', go: '/workspace/l1' }, { label: 'תמלול חדש', go: '/new' }]
+    actions: [{ label: 'לספריית השיעורים', go: '/library' }, { label: 'תמלול חדש', go: '/new' }]
   },
   '/new': {
     title: 'תמלול חדש',
     intro: 'שלושה צעדים: בוחרים קובץ, מגדירים איך לתמלל, ומתחילים. זהו.',
     steps: [
-      'גרור קובץ שמע לאזור ההעלאה, או לחץ „קובץ הדגמה” כדי להתקדם בלי קובץ אמיתי.',
-      'בחר מודל ומילון מונחים — המילון הוא מה שמשפר שמות פרשנים ומונחים.',
-      'לחץ „התחל תמלול”. בסיום תיפתח סביבת העבודה עם התמלול.'
+      'גרור קובץ שמע לאזור ההעלאה — הקובץ נשלח ישירות ל-Gemini.',
+      'בחר מודל, תיקייה ומילון מונחים — המילון הוא מה שמשפר שמות פרשנים ומונחים.',
+      'לחץ „התחל תמלול”. בסיום תיפתח סביבת העבודה עם התמלול האמיתי.',
     ],
     tip: 'אם מדובר בשיעור עם שמות רבנים ומונחים — הוסף אותם קודם למילון. זה חוסך תיקונים.',
     actions: [{ label: 'לפתוח את המילון', go: '/glossary' }]
@@ -65,14 +65,14 @@ export const HELP = {
   },
   '/ai': {
     title: 'מרכז AI',
-    intro: 'כלי עריכה על התמלול: סיכום, מקורות, נושאים, לשון וניקוד. הכול מסומן כדמו.',
+    intro: 'כלי עריכה על התמלול: סיכום, מקורות, נושאים ותיקון לשוני — בעזרת Gemini.',
     steps: [
       'בחר שיעור למעלה, ואז כלי מהצד — או שאל שאלה חופשית.',
       'תשובות עם זמנים הן קישורים: לחיצה מחזירה אותך לנגן באותו רגע.',
-      '„ניקוד ופיסוק” מציע שינויים אחד־אחד — אתה מאשר מה שנכון.'
+      'צריך מפתח Gemini? מוסיפים אותו בהגדרות → מפתח API.'
     ],
-    tip: 'באבטיפוס אין מודל אמיתי. במערכת החיה כל בקשה תעבור דרך שרת התמלול עם מפתח ה-API.',
-    actions: [{ label: 'פתח שיעור לדוגמה', go: '/workspace/l1' }]
+    tip: 'התמלול נשלח כהקשר למודל דרך השרת שלנו. שאלה ממוקדת מקבלת תשובה טובה יותר.',
+    actions: [{ label: 'למפתח API', go: '/settings' }]
   },
   '/glossary': {
     title: 'מילון מונחים',
@@ -87,24 +87,24 @@ export const HELP = {
   },
   '/settings': {
     title: 'הגדרות',
-    intro: 'פרופיל, ברירות מחדל, תצוגה ונגישות. כל ההעדפות נשמרות מקומית.',
+    intro: 'פרופיל, מפתח Gemini, ברירות מחדל, תצוגה ונגישות. ההעדפות נשמרות בחשבון.',
     steps: [
-      'בחר ערכת נושא וגודל טקסט — משפיע על כל המערכת.',
+      'במפתח API מזינים מפתח Gemini אישי — בלעדיו אין תמלול ואין צ׳אט.',
       'בנגישות אפשר להפחית אנימציות ולחזק את סימון הפוקוס.',
-      '„איפוס נתוני דמו” מחזיר את כל הנתונים למצב ההתחלתי.'
+      'בנתונים אפשר לייצא את השיעורים לקובץ או למחוק אותם מהדפדפן.'
     ],
     tip: 'מצב כהה נועד לעבודה evening; מצב בהיר הוא ברירת המחדל לקריאה ארוכה.',
     actions: [{ label: 'קיצורי מקלדת', action: 'shortcuts' }]
   },
   '/project': {
     title: 'לוח הפרויקט',
-    intro: 'מצב הבנייה של האבטיפוס, המשימות וההחלטות. אין שינוי באתר החי.',
+    intro: 'מצב הבנייה של המערכת, המשימות וההחלטות.',
     steps: [
       'עיין בשלבים ובטבלת המשימות כדי לראות מה הושלם.',
-      'בדוק את רשימת הבדיקות והמגבלות הידועות.',
-      'ההחלטות הנדרשות ממך מרוכזות בצד — אפשר לאשר או לבקש תיקונים.'
+      'בדוק את המגבלות הידועות של הגרסה הנוכחית.',
+      'ההחלטות הנדרשות מרוכזות בצד.'
     ],
-    tip: 'אישור האבטיפוס אינו אישור לשנות את האתר החי. זו תוכנית נפרדת.',
+    tip: 'השיעורים נשמרים בדפדפן; שיתוף בין מכשירים הוא השלב הבא.',
     actions: []
   },
   '/public': {
@@ -149,7 +149,7 @@ export function openHelp(path = '/dashboard') {
         </div>
       </div>
       <footer class="help-drawer__foot">
-        <span class="tiny muted">${icon('shield', 11)} סביבת הדגמה — אין שינוי באתר החי</span>
+        <span class="tiny muted">${icon('shield', 11)} הקול כתוב · אולפן תמלול</span>
         <div class="spacer"></div>
         <button class="btn btn--sm btn--primary" data-help-close>הבנתי</button>
       </footer>
@@ -174,8 +174,8 @@ export function openHelp(path = '/dashboard') {
     const act = b.dataset.helpAct;
     if (!act) return;
     close();
-    if (act === 'review') navigate('/workspace/l1?review=1');
-    if (act === 'export') navigate('/workspace/l1?export=1');
+    if (act === 'review') navigate('/workspace?review=1');
+    if (act === 'export') navigate('/workspace?export=1');
   }));
 
   setTimeout(() => scrim.querySelector('[data-help-close]')?.focus(), 40);
@@ -208,19 +208,28 @@ export function openShortcuts() {
 /* ---------------- guided demo ---------------- */
 const DEMO = [
   { route: '/dashboard', sel: '.greet-card', title: 'ברוכים הבאים לאולפן', text: 'זה לוח הבקרה: שיעורים, התקדמות ופעולות. מכאן מתחילים כל עבודה.' },
-  { route: '/new', sel: '#dropzone', title: '1 · העלאת שיעור', text: 'גוררים קובץ שמע, או לוחצים „קובץ הדגמה”. בוחרים מודל ומילון — ומתחילים.' },
-  { route: '/workspace/l1', sel: '.player-card', title: '2 · האזנה וסנכרון', text: 'הנגן והתמלול מסונכרנים. לחיצה על פסקה משמיעה אותה, והפסקה הפעילה מסומנת.' },
-  { route: '/workspace/l1', sel: '#reviewBtn', title: '3 · תור האימות', text: 'התמלול מסמן מילים לא ודאיות. לוחצים כאן ועוברים עליהן אחת־אחת — בלי לקרוא הכול מחדש.' },
-  { route: '/workspace/l1', sel: '#sourcesCard', title: '4 · מקורות', text: 'כל ציטוט שזוהה בשיעור, עם זמן וקישור למקור בספריא. אפשר להעתיק גיליון מקורות.' },
-  { route: '/workspace/l1', sel: '#exportBtn', title: '5 · ייצוא', text: 'Word, PDF, SRT או טקסט — עם חותמות זמן ומקורות, בעברית וב-RTL.' },
-  { route: '/p/l1', sel: '.public-hero', title: '6 · עמוד לשיתוף', text: 'קישור אחד לתלמידים: נגן, תמלול, מקורות וקטע משותף מהשנייה שבה עצרת.' },
-  { route: '/p/l1', sel: null, title: 'סיימת את הסיור', text: 'כל זה עובד עכשיו, באבטיפוס. אפשר לחזור לכל מסך, או לפתוח את לוח הפרויקט.' }
+  { route: '/new', sel: '#dropzone', title: '1 · העלאת שיעור', text: 'גוררים קובץ שמע. הקובץ עולה ל-Gemini ומתומלל בשרת.' },
+  { route: '/workspace', sel: '.player-card', title: '2 · האזנה וסנכרון', text: 'הנגן והתמלול מסונכרנים. לחיצה על פסקה מנגנת אותה, והפסקה הפעילה מסומנת.' },
+  { route: '/workspace', sel: '#reviewBtn', title: '3 · תור האימות', text: 'התמלול מסמן מילים שלא היה בהן ודאות. לוחצים כאן ועוברים עליהן אחת־אחת.' },
+  { route: '/workspace', sel: '#sourcesCard', title: '4 · מקורות', text: 'מקורות שזוהו בשיעור, עם זמן וקישור למקור בספריא. אפשר להעתיק גיליון מקורות.' },
+  { route: '/workspace', sel: '#exportBtn', title: '5 · ייצוא', text: 'Word, PDF, SRT או טקסט — עם חותמות זמן ומקורות, בעברית וב-RTL.' },
+  { route: '/p', sel: '.public-hero', title: '6 · עמוד לשיתוף', text: 'קישור אחד לתלמידים: נגן, תמלול ומקורות, וקטע משותף מהשנייה שבה עצרת.' },
+  { route: '/p', sel: null, title: 'סיימת את הסיור', text: 'כל התהליך עובד על שיעור אמיתי. אפשר לחזור לכל מסך, או לפתוח את לוח הפרויקט.' }
 ];
 
 let demoState = null;
 
 export function startGuidedDemo() {
   if (demoState) return;
+  if (!store.state.lessons.length) {
+    openModal({
+      title: 'צריך שיעור אחד כדי לסייר',
+      body: `<p class="tiny muted" style="line-height:1.7">הסיור עובר על שיעור אמיתי — נגן, תמלול, אימות וייצוא. מעלים קובץ שמע ומתמללים, ואז הסיור מלא.</p>`,
+      footer: `<button class="btn btn--primary" data-x>לתמלול חדש</button>`,
+      onMount(modal, close) { modal.querySelector('[data-x]').addEventListener('click', () => { close(); navigate('/new'); }); }
+    });
+    return;
+  }
   document.querySelectorAll('.gd-card, .gd-spot, .gd-scrim').forEach(n => n.remove());
   const scrim = document.createElement('div');
   scrim.className = 'gd-scrim';

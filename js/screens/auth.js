@@ -1,9 +1,12 @@
 import { icon, logoSvg } from '../icons.js';
-import { session } from '../store.js';
 import { navigate } from '../router.js';
-import { toast, $ } from '../ui.js';
+import { $, toast } from '../ui.js';
+import { signIn, signUp, resetPassword, signInWithGoogle, authError } from '../auth.js';
+
+const view = { mode: 'signin', busy: false, error: '' };
 
 export function render() {
+  const signup = view.mode === 'signup';
   return `
   <div class="auth">
     <section class="auth__hero" aria-label="הקול כתוב">
@@ -19,11 +22,11 @@ export function render() {
       <div class="auth__quote">
         <div class="eyebrow" style="color:#D9C79A">אולפן תמלול תורני</div>
         <blockquote style="margin-top:14px">הקול נשמע פעם אחת.<br>הטקסט נשאר <em>לדורות</em>.</blockquote>
-        <p>מתמללים שיעור, עורכים אותו בעזרת כלי AI, ומגישים טקסט מדויק — במקום אחד, בלי לאבד את הרצף.</p>
+        <p>מעלים קובץ שמע, מתמללים בעברית תורנית, עורכים ומאמתים — ומייצאים טקסט מדויק.</p>
         <div class="auth__hero-foot">
-          <div class="auth__stat"><b>98.2%</b><span>דיוק ממוצע</span></div>
-          <div class="auth__stat"><b>24 דק׳</b><span>שיעור ממוצע</span></div>
-          <div class="auth__stat"><b>12</b><span>מונחים בשיעור</span></div>
+          <div class="auth__stat"><b>2</b><span>שלבי תמלול</span></div>
+          <div class="auth__stat"><b>SRT</b><span>חותמות זמן אמיתיות</span></div>
+          <div class="auth__stat"><b>Gemini</b><span>מודל התמלול</span></div>
         </div>
       </div>
     </section>
@@ -34,95 +37,126 @@ export function render() {
           ${logoSvg(34)}
           <div class="brand__name" style="font-family:var(--font-display);font-size:var(--fs-18)">הקול כתוב</div>
         </div>
-        <h1 class="auth__hello">ברוכים הבאים לאולפן</h1>
-        <p class="auth__sub">כניסה לסביבת ההדגמה. אין חיבור לחשבון אמיתי, ואין שימוש בפרטים שלך.</p>
+        <h1 class="auth__hello">${signup ? 'פתיחת חשבון באולפן' : 'ברוכים השבים לאולפן'}</h1>
+        <p class="auth__sub">${signup
+          ? 'החשבון נשמר בפרויקט Firebase של המערכת. השיעורים יישמרו בחשבון הזה בדפדפן.'
+          : 'כניסה עם החשבון שלך. השיעורים, המילון וההעדפות ייפתחו איתך.'}</p>
 
-        <div class="auth__demo">
-          ${icon('shield', 18)}
-          <div><b>סביבת Demo בלבד.</b> כל שיעור, מונח ושם הם פיקטיביים. אפשר להזין כל כתובת דוא״ל וסיסמה בת 4 תווים.</div>
-        </div>
+        ${view.error ? `<div class="auth-error" role="alert">${icon('alert', 16)}<span>${view.error}</span></div>` : ''}
 
         <form class="auth__form" id="loginForm" novalidate>
+          ${signup ? `<div class="field">
+            <label class="field__label" for="name">שם מלא</label>
+            <input class="input" id="name" name="name" type="text" placeholder="הרב דוד כהן" autocomplete="name">
+          </div>` : ''}
           <div class="field">
             <label class="field__label" for="email">כתובת דוא״ל</label>
-            <input class="input" id="email" name="email" type="email" inputmode="email" placeholder="demo@akol-studio.local" autocomplete="username" dir="ltr">
-            <div class="field__error" id="emailErr" hidden>יש להזין כתובת דוא״ל תקינה</div>
+            <input class="input" id="email" name="email" type="email" inputmode="email" placeholder="you@example.com" autocomplete="email" dir="ltr" required>
           </div>
           <div class="field">
             <label class="field__label" for="password">סיסמה</label>
-            <input class="input" id="password" name="password" type="password" placeholder="••••••" autocomplete="current-password">
-            <div class="field__error" id="passErr" hidden>הסיסמה קצרה מדי — לפחות 4 תווים</div>
+            <input class="input" id="password" name="password" type="password" placeholder="••••••••" autocomplete="${signup ? 'new-password' : 'current-password'}" required>
+            ${signup ? `<div class="field__hint tiny muted">לפחות 6 תווים</div>` : ''}
           </div>
           <div class="row" style="justify-content:space-between;font-size:12px">
-            <label class="switch" style="gap:8px">
-              <input type="checkbox" id="remember" checked>
-              <span class="switch__track"><span class="switch__thumb"></span></span>
-              <span class="switch__text">זכור אותי</span>
-            </label>
+            <span class="tiny muted">${signup ? 'ההרשמה יוצרת חשבון אמיתי ומאובטח.' : 'הסיסמה מנוהלת על ידי Firebase.'}</span>
             <button type="button" class="btn btn--ghost btn--sm" id="forgot">שכחתי סיסמה</button>
           </div>
-          <button class="btn btn--primary btn--lg btn--block" type="submit" id="submitBtn">
-            ${icon('arrowLeft', 18)} כניסה למערכת
+          <button class="btn btn--primary btn--lg btn--block" type="submit" id="submitBtn" ${view.busy ? 'disabled' : ''}>
+            ${view.busy ? '<span class="spinner"></span> מתחבר…' : `${icon('arrowLeft', 18)} ${signup ? 'פתיחת חשבון' : 'כניסה למערכת'}`}
           </button>
         </form>
 
         <div class="auth__sep">או</div>
 
-        <button class="btn btn--block" id="googleBtn" style="height:44px">
+        <button class="btn btn--block" id="googleBtn" style="height:44px" ${view.busy ? 'disabled' : ''}>
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.6z"/><path fill="#34A853" d="M12 24c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.3 1.1-3.9 1.1-3 0-5.6-2-6.5-4.8H1.7v3A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.5 14.6a7.2 7.2 0 0 1 0-4.6v-3H1.7a12 12 0 0 0 0 10.6z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.2.6 4.4 1.7l3.2-3.2A12 12 0 0 0 1.7 7l3.8 3c.9-2.8 3.5-5.2 6.5-5.2z"/></svg>
-          כניסה עם Google (הדגמה)
+          כניסה עם Google
         </button>
 
-        <button class="btn btn--ghost btn--block btn--sm" id="guestBtn" style="margin-top:8px">
-          ${icon('eye', 15)} כניסת אורח — סיור מהיר
+        <button class="btn btn--ghost btn--block btn--sm" id="switchMode" style="margin-top:8px">
+          ${icon('user', 15)} ${signup ? 'יש לי כבר חשבון — כניסה' : 'אין לי חשבון — פתיחת חשבון'}
         </button>
 
         <p class="auth__legal">
-          הכניסה לאבטיפוס אינה יוצרת חשבון ואינה שולחת נתונים לשרת.<br>
-          <a href="#" id="termsLink">תנאי שימוש</a> · <a href="#/project">לוח הפרויקט</a>
+          הכניסה عبر Firebase Authentication של המערכת.<br>
+          אין שליחת קבצים לשרת לפני לחיצה על „התחל תמלול”.
         </p>
       </div>
     </section>
   </div>`;
 }
 
+const setError = msg => {
+  view.error = msg || '';
+  const box = document.querySelector('.auth-error');
+  if (box) { box.querySelector('span').textContent = msg; box.hidden = !msg; }
+  else if (msg) {
+    const form = document.getElementById('loginForm');
+    if (form) form.insertAdjacentHTML('beforebegin', `<div class="auth-error" role="alert">${icon('alert', 16)}<span>${msg}</span></div>`);
+  }
+};
+
+const busy = (on, label) => {
+  view.busy = on;
+  const btn = document.getElementById('submitBtn');
+  if (!btn) return;
+  btn.disabled = on;
+  btn.innerHTML = on ? `<span class="spinner"></span> ${label}` : `${icon('arrowLeft', 18)} ${view.mode === 'signup' ? 'פתיחת חשבון' : 'כניסה למערכת'}`;
+};
+
 export function mount() {
   const form = $('#loginForm');
   const email = $('#email');
   const pass = $('#password');
-  const sign = (name, mail) => {
-    session.set({ name, email: mail, via: 'demo' });
-    toast(`שלום ${name} — נכנסת לסביבת ההדגמה`, 'ok');
-    navigate('/dashboard');
+
+  const go = fn => async () => {
+    setError('');
+    try {
+      busy(true, 'מתחבר…');
+      await fn();
+      toast('נכנסת למערכת', 'ok', { duration: 1600 });
+      // The auth listener re-renders the app; nothing else to do here.
+    } catch (err) {
+      busy(false);
+      setError(authError(err?.code, err?.message));
+    }
   };
-  const submit = e => {
-    e?.preventDefault();
-    let ok = true;
-    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) || email.value.trim() === 'demo';
-    $('#emailErr').hidden = emailOk;
-    email.setAttribute('aria-invalid', String(!emailOk));
-    if (!emailOk) ok = false;
-    const passOk = pass.value.length >= 4;
-    $('#passErr').hidden = passOk;
-    if (!passOk) ok = false;
-    if (!ok) return;
-    const btn = $('#submitBtn');
-    btn.disabled = true;
-    btn.innerHTML = `<span class="spinner"></span> מתחבר…`;
-    setTimeout(() => {
-      btn.disabled = false;
-      btn.innerHTML = `${icon('arrowLeft', 18)} כניסה למערכת`;
-      sign('הרב דוד כהן', email.value.trim());
-    }, 650);
-  };
-  form.addEventListener('submit', submit);
-  $('#googleBtn').addEventListener('click', () => {
-    toast('כניסת Google היא הדגמה — מתחבר כאורח מקומי', 'info');
-    setTimeout(() => sign('הרב דוד כהן', 'demo@akol-studio.local'), 400);
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const mail = email.value.trim();
+    const password = pass.value;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) { setError('כתובת הדוא״ל אינה תקינה.'); email.focus(); return; }
+    if (password.length < 6) { setError('הסיסמה צריכה להיות באורך 6 תווים לפחות.'); pass.focus(); return; }
+    go(() => view.mode === 'signup'
+      ? signUp($('#name')?.value || '', mail, password)
+      : signIn(mail, password))();
   });
-  $('#guestBtn').addEventListener('click', () => sign('אורח', 'guest@demo.local'));
-  $('#forgot').addEventListener('click', () => toast('בסביבת הדגמה אין איפוס סיסמה — הזן כל סיסמה בת 4 תווים', 'info'));
-  $('#termsLink').addEventListener('click', e => { e.preventDefault(); toast('מסמך תנאים אינו חלק מהאבטיפוס', 'info'); });
-  email.value = 'demo@akol-studio.local';
-  pass.value = 'demo1234';
+
+  $('#googleBtn').addEventListener('click', go(() => signInWithGoogle()));
+
+  $('#forgot').addEventListener('click', async () => {
+    const mail = email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
+      setError('כדי לאפס סיסמה צריך למלא קודם את כתובת הדוא״ל.');
+      email.focus();
+      return;
+    }
+    try {
+      await resetPassword(mail);
+      toast('נשלח מייל לאיפוס סיסמה — בדקו את התיבה', 'ok', { duration: 5200 });
+    } catch (err) {
+      setError(authError(err?.code, err?.message));
+    }
+  });
+
+  $('#switchMode').addEventListener('click', () => {
+    view.mode = view.mode === 'signup' ? 'signin' : 'signup';
+    view.error = '';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+
+  email.value = '';
+  email.focus();
 }

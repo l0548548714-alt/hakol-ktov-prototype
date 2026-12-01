@@ -2,7 +2,7 @@
    EXPORT — TXT / SRT / Word (DOCX-compatible) / PDF (print)
    ============================================================ */
 import { esc, fmtClock } from './ui.js';
-import { SOURCES, sefariaUrl } from './insights.js';
+import { sefariaUrl } from './insights.js';
 
 const srtTime = s => {
   const h = String(Math.floor(s / 3600)).padStart(2, '0');
@@ -35,7 +35,7 @@ function docBody(lesson, paras, { timestamps, sources, publicUrl }) {
     <table class="doc-table"><thead><tr><th>מקור</th><th>סוג</th><th>זמן</th></tr></thead><tbody>
     ${sources.map(s => `<tr><td>${esc(s.label)}</td><td>${esc(s.kind)}</td><td>${fmtClock(s.t)}</td></tr>`).join('')}
     </tbody></table>` : ''}
-  <div class="doc-foot">${publicUrl ? `<span>${esc(publicUrl)}</span>` : ''}<span>הופק באבטיפוס · הקול כתוב</span></div>`;
+  <div class="doc-foot">${publicUrl ? `<span>${esc(publicUrl)}</span>` : ''}<span>הופק ב״הקול כתוב״</span></div>`;
 }
 
 const DOC_CSS = `
@@ -55,11 +55,11 @@ const DOC_CSS = `
 `;
 
 export function buildDocHtml(lesson, paras, opts = {}) {
-  const { timestamps = true, sources = true, publicUrl = '' } = opts;
+  const { timestamps = true, sources = [], publicUrl = '' } = opts;
   return `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" dir="rtl" lang="he">
   <head><meta charset="utf-8"><title>${esc(lesson.title)}</title>
   <style>${DOC_CSS}</style></head>
-  <body>${docBody(lesson, paras, { timestamps, sources: sources ? SOURCES : null, publicUrl })}</body></html>`;
+  <body>${docBody(lesson, paras, { timestamps, sources: sources && sources.length ? sources : null, publicUrl })}</body></html>`;
 }
 
 export function printPdf(lesson, paras, opts = {}) {

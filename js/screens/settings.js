@@ -1,14 +1,18 @@
 import { icon } from '../icons.js';
-import { store, session } from '../store.js';
+import { store } from '../store.js';
 import { navigate } from '../router.js';
 import { $, $$, esc, toast, confirmDialog, download } from '../ui.js';
+import { signOutUser, updateDisplayName, getUser } from '../auth.js';
+import { getApiKey, setApiKey, testApiKey, maskKey, hasApiKey } from '../keys.js';
+import { deleteAudio } from '../audio.js';
 
 const SECTIONS = [
   { id: 'profile', label: 'פרופיל', icon: 'user' },
+  { id: 'api', label: 'מפתח API', icon: 'key' },
   { id: 'work', label: 'ברירות תמלול', icon: 'mic' },
   { id: 'display', label: 'תצוגה', icon: 'eye' },
   { id: 'a11y', label: 'נגישות', icon: 'target' },
-  { id: 'demo', label: 'סביבת הדגמה', icon: 'database' },
+  { id: 'data', label: 'נתונים וחשבון', icon: 'database' },
   { id: 'shortcuts', label: 'קיצורי דרך', icon: 'keyboard' }
 ];
 
@@ -20,10 +24,10 @@ export function render() {
     <div>
       <div class="eyebrow">הגדרות</div>
       <h1 class="page-title">העדפות העבודה</h1>
-      <p class="page-sub">פרופיל, ברירות מחדל לתמלול ותצוגה. כל ההעדפות נשמרות מקומית בדפדפן.</p>
+      <p class="page-sub">פרופיל, מפתח Gemini, ברירות מחדל לתמלול ותצוגה. ההעדפות נשמרות בחשבון הזה בדפדפן.</p>
     </div>
     <div class="page-head__actions">
-      <span class="badge badge--violet">${icon('shield', 11)} סביבת הדגמה</span>
+      <span class="badge badge--${hasApiKey() ? 'green' : 'amber'}">${icon(hasApiKey() ? 'checkCircle' : 'alert', 11)} ${hasApiKey() ? 'מפתח API מחובר' : 'חסר מפתח API'}</span>
     </div>
   </div>
 
@@ -34,22 +38,45 @@ export function render() {
 
     <div>
       <section class="set-section card card--pad" id="sec-profile">
-        <div class="section-head"><h2>פרופיל</h2><div class="spacer"></div><span class="tiny muted">מקומי בלבד</span></div>
+        <div class="section-head"><h2>פרופיל</h2><div class="spacer"></div><span class="tiny muted">חשבון Firebase</span></div>
         <div class="profile-strip">
-          <span class="avatar avatar--lg">${esc(st.user.initials || 'דכ')}</span>
-          <div><b>${esc(st.user.name)}</b><span>${esc(st.user.role)}</span></div>
+          <span class="avatar avatar--lg">${esc(st.user.initials || 'א')}</span>
+          <div><b>${esc(st.user.name)}</b><span>${esc(st.user.email || '')}</span></div>
           <button class="btn btn--sm" id="signOut" style="background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2);color:#fff">${icon('logOut', 14)} יציאה</button>
         </div>
         <div class="grid" style="grid-template-columns:1fr 1fr;gap:14px;margin-top:16px">
           <div class="field"><label class="field__label" for="setName">שם מלא</label>
             <input class="input" id="setName" value="${esc(st.user.name)}"></div>
-          <div class="field"><label class="field__label" for="setEmail">דוא״ל</label>
-            <input class="input" id="setEmail" value="${esc(st.user.email)}" dir="ltr"></div>
+          <div class="field"><label class="field__label" for="setEmail">דוא״ל (מהחשבון)</label>
+            <input class="input" id="setEmail" value="${esc(st.user.email || '')}" dir="ltr" readonly></div>
         </div>
         <div class="field" style="margin-top:14px"><label class="field__label" for="setRole">תפקיד / מוסד</label>
           <input class="input" id="setRole" value="${esc(st.user.role)}"></div>
         <div class="row" style="margin-top:14px;justify-content:flex-end">
           <button class="btn btn--primary" id="saveProfile">${icon('save', 15)} שמירת פרופיל</button>
+        </div>
+      </section>
+
+      <section class="set-section card card--pad" id="sec-api">
+        <div class="section-head"><h2>מפתח Gemini API</h2><div class="spacer"></div><span class="tiny muted">נשמר בדפדפן בלבד</span></div>
+        <p class="tiny muted" style="line-height:1.75;margin-bottom:12px">
+          התמלול והצ׳אט רצים על המודל של Google עם המפתח האישי שלך. המפתח נשלח לשרת שלנו בכל בקשה ואינו נכתב במסד נתונים.
+          אפשר ליצור מפתח ב-<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.
+        </p>
+        <div class="grid" style="grid-template-columns:1fr auto;gap:10px;align-items:end">
+          <div class="field" style="margin:0">
+            <label class="field__label" for="apiKeyInput">מפתח API</label>
+            <input class="input" id="apiKeyInput" dir="ltr" placeholder="AIza…" value="${esc(getApiKey())}" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="row" style="gap:6px">
+            <button class="btn" id="testKey">${icon('target', 14)} בדיקה</button>
+            <button class="btn btn--primary" id="saveKey">${icon('save', 14)} שמירה</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px;gap:8px">
+          <span class="badge badge--${hasApiKey() ? 'green' : 'amber'}">${icon(hasApiKey() ? 'checkCircle' : 'alert', 11)} ${hasApiKey() ? `שמור · ${maskKey(getApiKey())}` : 'לא הוזן מפתח'}</span>
+          <div class="spacer"></div>
+          <button class="btn btn--sm btn--ghost" id="clearKey">${icon('trash', 13)} הסרת המפתח מהדפדפן</button>
         </div>
       </section>
 
@@ -156,24 +183,30 @@ export function render() {
         </div>
       </section>
 
-      <section class="set-section card card--pad" id="sec-demo">
-        <div class="section-head"><h2>סביבת הדגמה</h2><div class="spacer"></div><span class="badge badge--gold">Demo</span></div>
+      <section class="set-section card card--pad" id="sec-data">
+        <div class="section-head"><h2>נתונים וחשבון</h2><div class="spacer"></div><span class="tiny muted">${esc(st.user.email || '')}</span></div>
         <div class="set-row">
-          <div class="set-row__text"><b>נתוני הדגמה</b><span>${store.state.lessons.length} שיעורים · ${store.state.glossary.length} מונחים · נשמרים בדפדפן</span></div>
+          <div class="set-row__text"><b>הנתונים שלך</b><span>${store.state.lessons.length} שיעורים · ${store.state.glossary.length} מונחים · ${Object.keys(store.state.transcripts || {}).length} תמלולים — נשמרים בחשבון הזה בדפדפן</span></div>
           <div class="set-row__control">
             <button class="btn btn--sm" id="exportData">${icon('download', 14)} ייצוא JSON</button>
           </div>
         </div>
         <div class="set-row" style="border-top:0">
-          <div class="set-row__text"><b>איפוס מלא</b><span>מחזיר את השיעורים, המונחים וההעדפות למצב ההתחלתי</span></div>
+          <div class="set-row__text"><b>מחיקת כל השיעורים</b><span>מוחק מהדפדפן את השיעורים, התמלולים וההקלטות. המילון נשמר.</span></div>
           <div class="set-row__control">
-            <button class="btn btn--sm btn--danger" id="resetDemo">${icon('refresh', 14)} איפוס נתוני דמו</button>
+            <button class="btn btn--sm btn--danger" id="resetDemo">${icon('trash', 14)} מחיקת השיעורים</button>
+          </div>
+        </div>
+        <div class="set-row" style="border-top:0">
+          <div class="set-row__text"><b>יציאה מהחשבון</b><span>אפשר לחזור עם אותו דוא״ל והשיעורים ייפתחו שוב</span></div>
+          <div class="set-row__control">
+            <button class="btn btn--sm" id="signOut2">${icon('logOut', 14)} יציאה</button>
           </div>
         </div>
         <div class="danger-zone" style="margin-top:6px">
           <div>
-            <b>האבטיפוס אינו מחובר למערכת החיה</b>
-            <span>אין שרת, אין מסד נתונים ואין שליחת קבצים. כל הנתונים כאן פיקטיביים.</span>
+            <b>איפה נשמרים הדברים</b>
+            <span>החשבון מנוהל ב-Firebase של המערכת. השיעורים, התמלולים והקלטות נשמרים בדפדפן הזה (localStorage + IndexedDB) — לא בשרת.</span>
           </div>
         </div>
       </section>
@@ -204,27 +237,64 @@ export function mount(root) {
     document.getElementById('sec-' + btn.dataset.sec)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
 
-  $('#saveProfile').addEventListener('click', () => {
+  $('#saveProfile').addEventListener('click', async () => {
     const name = $('#setName').value.trim();
-    const email = $('#setEmail').value.trim();
     if (name.length < 2) { toast('השם קצר מדי', 'err'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('כתובת הדוא״ל אינה תקינה', 'err'); return; }
     store.update(s => {
       s.user.name = name;
-      s.user.email = email;
       s.user.role = $('#setRole').value.trim() || s.user.role;
       s.user.initials = name.replace(/^(הרב|ד"ר)\s+/, '').split(/\s+/).slice(0, 2).map(w => w[0]).join('');
     });
-    session.set({ ...(session.get() || {}), name, email });
+    try { await updateDisplayName(name); } catch { /* local profile still saved */ }
     window.__akol?.refreshShell();
     toast('הפרופיל נשמר', 'ok');
   });
 
-  $('#signOut').addEventListener('click', async () => {
-    const ok = await confirmDialog({ title: 'לצאת מהמערכת?', body: 'סביבת ההדגמה תישאר שמורה; תמיד אפשר לחזור לכניסה.', confirmLabel: 'יציאה' });
+  const leave = async () => {
+    const ok = await confirmDialog({ title: 'לצאת מהמערכת?', body: 'השיעורים נשמרים בחשבון הזה; תוכל לחזור עם אותו דוא״ל.', confirmLabel: 'יציאה' });
     if (!ok) return;
-    session.clear();
-    navigate('/login');
+    await signOutUser().catch(() => {});
+    navigate('/login', { replace: true });
+  };
+  $('#signOut').addEventListener('click', leave);
+  $('#signOut2').addEventListener('click', leave);
+
+  /* API key */
+  const keyInput = $('#apiKeyInput');
+  $('#saveKey').addEventListener('click', async () => {
+    const key = keyInput.value.trim();
+    if (key.length < 20) { toast('המפתח קצר מדי — בדקו שהעתקתם אותו שלם', 'err'); return; }
+    const btn = $('#saveKey');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> בודק…';
+    try {
+      await testApiKey(key);
+      setApiKey(key);
+      toast('המפתח נשמר ואומת מול גוגל', 'ok');
+      setTimeout(() => window.dispatchEvent(new HashChangeEvent('hashchange')), 600);
+    } catch (err) {
+      toast(err.message || 'המפתח אינו תקין', 'err', { duration: 6000 });
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `${icon('save', 14)} שמירה`;
+    }
+  });
+  $('#testKey').addEventListener('click', async () => {
+    const key = keyInput.value.trim() || getApiKey();
+    try {
+      await testApiKey(key);
+      toast('המפתח תקין ופעיל', 'ok');
+    } catch (err) {
+      toast(err.message || 'המפתח אינו תקין', 'err', { duration: 6000 });
+    }
+  });
+  $('#clearKey').addEventListener('click', async () => {
+    const ok = await confirmDialog({ title: 'להסיר את המפתח?', body: 'בלי מפתח אי אפשר לתמלל או לשאול את השיעור. אפשר להזין אותו שוב בכל רגע.', confirmLabel: 'הסרה', danger: true });
+    if (!ok) return;
+    setApiKey('');
+    keyInput.value = '';
+    toast('המפתח הוסר מהדפדפן', 'ok');
+    setTimeout(() => window.dispatchEvent(new HashChangeEvent('hashchange')), 500);
   });
 
   const saveSetting = (key, value) => store.update(s => { s.settings[key] = value; });
@@ -264,21 +334,27 @@ export function mount(root) {
   });
 
   $('#exportData').addEventListener('click', () => {
-    download('akol-demo-data.json', JSON.stringify(store.state, null, 2), 'application/json');
-    toast('נתוני הדגמה יוצאו לקובץ', 'ok');
+    download('hakol-ktov-data.json', JSON.stringify(store.state, null, 2), 'application/json');
+    toast('הנתונים יוצאו לקובץ', 'ok');
   });
 
   $('#resetDemo').addEventListener('click', async () => {
     const ok = await confirmDialog({
-      title: 'לאפס את נתוני הדגמה?',
-      body: 'השיעורים, המונחים, העריכות וההעדפות יחזרו למצב ההתחלתי. הפעולה אינה נוגעת באתר החי.',
-      confirmLabel: 'איפוס', danger: true
+      title: 'למחוק את כל השיעורים?',
+      body: 'השיעורים, התמלולים וההקלטות יימחקו מהדפדפן הזה. המילון וההעדפות יישארו.',
+      confirmLabel: 'מחיקה', danger: true
     });
     if (!ok) return;
-    store.reset();
-    document.documentElement.style.setProperty('--fs-scale', '1');
-    document.documentElement.dataset.theme = 'light';
-    toast('נתוני הדגמה אופסו', 'ok');
-    setTimeout(() => { navigate('/dashboard', { replace: true }); window.__akol?.refreshShell(); }, 350);
+    for (const lesson of [...store.state.lessons]) {
+      await deleteAudio(lesson.id).catch(() => {});
+    }
+    store.state.lessons = [];
+    store.state.transcripts = {};
+    store.state.comments = [];
+    store.state.editorDrafts = {};
+    store.state.reviews = {};
+    store.save();
+    toast('כל השיעורים נמחקו', 'ok');
+    setTimeout(() => navigate('/dashboard', { replace: true }), 400);
   });
 }

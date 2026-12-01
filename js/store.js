@@ -1,86 +1,129 @@
-/* Tiny reactive-ish store with demo persistence (localStorage only). */
-import { DEMO_USER, LESSONS, GLOSSARY, COMMENTS } from './data.js';
+/* ============================================================
+   STORE — real per-account state. Lessons, transcripts, glossary,
+   reviews and drafts belong to the signed-in user.
+   ============================================================ */
+import { GLOSSARY } from './data.js';
+import { profileOf, getUser } from './auth.js';
+import { STORE_PREFIX } from './config.js';
 
-const KEY = 'akolPremium.v1';
+const clone = v => JSON.parse(JSON.stringify(v));
 
-function defaults() {
+function defaults(user) {
+  const profile = profileOf(user);
   return {
-    user: { ...DEMO_USER },
+    user: profile,
     theme: 'light',
     fontSize: 1,
-    lessons: JSON.parse(JSON.stringify(LESSONS)),
-    glossary: JSON.parse(JSON.stringify(GLOSSARY)),
+    lessons: [],
+    transcripts: {},
+    glossary: clone(GLOSSARY),
     settings: {
       model: 'accurate', language: 'he', punctuation: true, timestamps: true,
       speakers: true, autosave: true, glossaryId: 'torah', density: 'comfortable',
       defaultSpeed: 1, autoScroll: true
     },
     tourSeen: false,
-    aiHistory: [],
+    aiHistory: {},
     editorDrafts: {},
     reviews: {},
-    comments: JSON.parse(JSON.stringify(COMMENTS)),
+    comments: [],
     viewAs: 'owner',
     helpSeen: false
   };
 }
 
-function load() {
+const keyFor = user => `${STORE_PREFIX}:${user?.uid || 'guest'}`;
+
+function load(user) {
+  const base = defaults(user);
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaults();
+    const raw = localStorage.getItem(keyFor(user));
+    if (!raw) return base;
     const parsed = JSON.parse(raw);
-    return { ...defaults(), ...parsed, settings: { ...defaults().settings, ...(parsed.settings || {}) } };
+    return {
+      ...base,
+      ...parsed,
+      user: { ...base.user, ...(parsed.user || {}), uid: base.user.uid, email: base.user.email || parsed.user?.email },
+      settings: { ...base.settings, ...(parsed.settings || {}) },
+      lessons: Array.isArray(parsed.lessons) ? parsed.lessons : [],
+      transcripts: parsed.transcripts || {},
+      glossary: Array.isArray(parsed.glossary) && parsed.glossary.length ? parsed.glossary : base.glossary,
+      comments: Array.isArray(parsed.comments) ? parsed.comments : []
+    };
   } catch {
-    return defaults();
+    return base;
   }
 }
 
 export const store = {
-  state: load(),
-  save() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.state)); } catch (e) { /* storage full/blocked */ }
+  state: defaults(getUser()),
+
+  init(user) {
+    this.state = load(user);
+    return this.state;
   },
+
+  save() {
+    try { localStorage.setItem(keyFor(getUser()), JSON.stringify(this.state)); } catch { /* storage full */ }
+  },
+
   update(mutator) {
     mutator(this.state);
     this.save();
     return this.state;
   },
+
   reset() {
-    this.state = defaults();
+    const user = getUser();
+    this.state = defaults(user);
+    try { localStorage.removeItem(keyFor(user)); } catch { /* ignore */ }
     this.save();
     return this.state;
   },
+
   lesson(id) {
     return this.state.lessons.find(l => l.id === id) || null;
   },
-  addLesson(lesson) {
+
+  transcript(id) {
+    return this.state.transcripts[id] || null;
+  },
+
+  setTranscript(id, transcript) {
+    this.state.transcripts[id] = transcript;
+    this.save();
+    return transcript;
+  },
+
+  addLesson(lesson, transcript) {
     this.state.lessons.unshift(lesson);
+    if (transcript) this.state.transcripts[lesson.id] = transcript;
     this.save();
     return lesson;
   },
+
   removeLesson(id) {
     this.state.lessons = this.state.lessons.filter(l => l.id !== id);
+    delete this.state.transcripts[id];
+    delete this.state.editorDrafts[id];
+    this.state.comments = (this.state.comments || []).filter(c => c.lessonId !== id);
     this.save();
   },
+
   addTerm(term) {
     this.state.glossary.unshift(term);
     this.save();
   },
+
   removeTerm(id) {
     this.state.glossary = this.state.glossary.filter(t => t.id !== id);
     this.save();
-  }
-};
-
-/* demo session lives in sessionStorage so a refresh keeps you inside the app */
-const SKEY = 'akolPremium.session';
-export const session = {
-  get() {
-    try { return JSON.parse(sessionStorage.getItem(SKEY) || 'null'); } catch { return null; }
   },
-  set(user) { sessionStorage.setItem(SKEY, JSON.stringify(user)); },
-  clear() { sessionStorage.removeItem(SKEY); }
+
+  /* lessons that actually have a transcript, newest first */
+  transcribed() {
+    return this.state.lessons.filter(l => this.state.transcripts[l.id]);
+  }
 };
 
 export const ROLES = {
@@ -96,7 +139,7 @@ export function canEdit() { return role().canEdit; }
 export function canComment() { return role().canComment; }
 
 export function uid(prefix = 'x') {
-  return prefix + Math.random().toString(36).slice(2, 8);
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
 export function slugWords(s) {

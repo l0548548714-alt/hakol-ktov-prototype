@@ -1,8 +1,7 @@
 import { icon } from '../icons.js';
-import { store, session } from '../store.js';
+import { store } from '../store.js';
 import { navigate } from '../router.js';
 import { esc, fmtDuration, fmtDate, toneOf, toast } from '../ui.js';
-import { ACTIVITY } from '../data.js';
 import { reviewPending } from '../insights.js';
 import { startGuidedDemo, openHelp, openShortcuts } from '../help.js';
 
@@ -24,6 +23,13 @@ export function render() {
   const totalWords = lessons.reduce((a, l) => a + (l.words || 0), 0);
   const pending = reviewPending().length;
   const reviewN = lessons.filter(l => l.status === 'review').length;
+  const audioHours = (lessons.reduce((a, l) => a + (l.duration || 0), 0) / 3600);
+  const readyN = lessons.filter(l => l.status === 'ready').length;
+  const activity = lessons.slice(0, 5).map(l => ({
+    text: `שיעור „${l.title}” · ${l.words ? l.words.toLocaleString('he-IL') + ' מילים' : 'בתהליך'}`,
+    time: fmtDate(l.date),
+    tone: l.status === 'ready' ? 'green' : l.status === 'processing' ? 'gold' : ''
+  }));
 
   return `
   <div class="page-head" style="margin-bottom:16px">
@@ -41,8 +47,12 @@ export function render() {
   <section class="greet-card">
     <div class="greet-card__text">
       <div class="eyebrow" style="color:#D9C79A">הקריאה של הבוקר</div>
-      <h1 style="margin-top:6px">שלושה שיעורים ממתינים לידיים שלך</h1>
-      <p>אחד בתמלול, אחד לבדיקה, ואחד שמוכן לייצוא. נתחיל מהקצר?</p>
+      <h1 style="margin-top:6px">${lessons.length
+        ? (pending ? `${pending} מילים ממתינות לאימות` : 'התמלולים שלך מוכנים')
+        : 'מתחילים בשיעור הראשון'}</h1>
+      <p>${lessons.length
+        ? 'כל שיעור עובר תמלול, אימות מקורות וייצוא — במקום אחד, בלי לאבד את הרצף.'
+        : 'מעלים קובץ שמע, בוחרים מודל ומילון — והתמלול האמיתי מתחיל לעבוד בשרת.'}</p>
       <div class="greet-card__meta">
         <div><b>${totalWords.toLocaleString('he-IL')}</b> מילים בתמלול</div>
         <div><b>${lessons.length}</b> שיעורים בארכיון</div>
@@ -57,19 +67,19 @@ export function render() {
 
   <div class="stat-grid" style="margin-top:var(--gap)">
     <div class="stat-card">
-      <div class="stat-card__top"><span class="stat-card__icon">${icon('mic', 15)}</span> שיעורים שתומללו</div>
-      <div class="stat-card__value">128</div>
-      <div class="stat-card__delta"><b>+9</b> החודש · 3 בהמתנה</div>
+      <div class="stat-card__top"><span class="stat-card__icon">${icon('mic', 15)}</span> שיעורים בארכיון</div>
+      <div class="stat-card__value">${lessons.length}</div>
+      <div class="stat-card__delta"><b>${readyN}</b> מוכנים · ${reviewN} לבדיקה</div>
     </div>
     <div class="stat-card">
       <div class="stat-card__top"><span class="stat-card__icon">${icon('clock', 15)}</span> שעות שמע</div>
-      <div class="stat-card__value">46.5</div>
-      <div class="stat-card__delta"><b>+2.4</b> שעות השבוע</div>
+      <div class="stat-card__value">${audioHours.toFixed(1)}</div>
+      <div class="stat-card__delta"><b>${lessons.length}</b> הקלטות שתומללו</div>
     </div>
     <div class="stat-card">
-      <div class="stat-card__top"><span class="stat-card__icon">${icon('target', 15)}</span> דיוק תמלול</div>
-      <div class="stat-card__value">98.2%</div>
-      <div class="stat-card__delta"><b>+0.4%</b> מול החודש שעבר</div>
+      <div class="stat-card__top"><span class="stat-card__icon">${icon('type', 15)}</span> מילים בתמלול</div>
+      <div class="stat-card__value">${totalWords.toLocaleString('he-IL')}</div>
+      <div class="stat-card__delta"><b>${pending}</b> מילים בתור האימות</div>
     </div>
     <div class="stat-card">
       <div class="stat-card__top"><span class="stat-card__icon">${icon('book', 15)}</span> מונחים במילון</div>
@@ -86,7 +96,7 @@ export function render() {
         <button class="link" data-go="/library">לכל השיעורים ${icon('arrowLeft', 13)}</button>
       </div>
       <div class="card" style="padding:4px 6px">
-        ${recent.map(l => {
+        ${recent.length ? recent.map(l => {
           const [tone, label] = toneOf(l.status);
           return `<button class="lesson-row" data-lesson="${l.id}">
             <span class="lesson-row__art">${esc((l.title.split('·')[0] || '').trim().slice(0, 2))}</span>
@@ -101,7 +111,12 @@ export function render() {
             <span class="badge badge--${tone}"><span class="badge__dot"></span>${label}</span>
             ${icon('chevronLeft', 16, 'muted')}
           </button>`;
-        }).join('')}
+        }).join('') : `<div class="empty" style="padding:26px 18px">
+          <span class="empty__icon">${icon('mic', 22)}</span>
+          <div class="empty__title">עוד אין שיעורים</div>
+          <div class="empty__text">מעלים קובץ שמע ומתמללים — השיעור יופיע כאן.</div>
+          <button class="btn btn--primary btn--sm" data-go="/new" style="margin-top:8px">${icon('plus', 14)} תמלול חדש</button>
+        </div>`}
       </div>
 
       <div class="section-head" style="margin-top:20px">
@@ -111,11 +126,11 @@ export function render() {
       </div>
       <div class="card card--pad">
         <div class="activity">
-          ${ACTIVITY.map(a => `<div class="activity__item">
+          ${activity.length ? activity.map(a => `<div class="activity__item">
             <span class="activity__dot activity__dot--${a.tone}"></span>
             <span>${esc(a.text)}</span>
             <time>${esc(a.time)}</time>
-          </div>`).join('')}
+          </div>`).join('') : `<div class="tiny muted" style="padding:6px">הפעילות תופיע כאן אחרי התמלול הראשון.</div>`}
         </div>
       </div>
     </div>
@@ -168,8 +183,8 @@ export function render() {
         <b>${pending ? `${pending} מילים ממתינות לאימות` : 'התמלול מאומת — אפשר לייצא'}</b>
         <span>${pending ? 'תור האימות עובר עליהן אחת־אחת, עם ההקשר והשמע.' : 'בחר שיעור, בדוק מקורות וייצא ל-Word או PDF.'}</span>
         <div class="row" style="gap:8px;margin-top:10px">
-          <button class="btn btn--sm btn--primary" data-go="${pending ? '/workspace/l1?review=1' : '/workspace/l1?export=1'}">
-            ${icon(pending ? 'target' : 'download', 13)} ${pending ? 'פתיחת תור האימות' : 'פתיחת הייצוא'}
+          <button class="btn btn--sm btn--primary" data-go="${lessons[0] ? `${pending ? `/workspace/${lessons[0].id}?review=1` : `/workspace/${lessons[0].id}?export=1`}` : '/new'}">
+            ${icon(lessons[0] ? (pending ? 'target' : 'download') : 'plus', 13)} ${lessons[0] ? (pending ? 'פתיחת תור האימות' : 'פתיחת הייצוא') : 'תמלול חדש'}
           </button>
           <button class="btn btn--sm btn--ghost" id="dashDemo">${icon('playCircle', 13)} סיור מודרך</button>
         </div>

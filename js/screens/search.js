@@ -29,11 +29,11 @@ export function render(route = {}) {
       <span class="kbd">Ctrl K</span>
     </label>
     <div class="search-suggest">
-      ${['חסד', 'פתח האוהל', 'גדולה הכנסת אורחים', 'עודנו עומד', 'מידת הדין'].map(s =>
-        `<button class="chip" data-q="${esc(s)}">${esc(s)}</button>`).join('')}
+      ${store.state.glossary.slice(0, 5).map(g =>
+        `<button class="chip" data-q="${esc(g.term)}">${esc(g.term)}</button>`).join('')}
     </div>
     <div class="search-meta">
-      <span class="tiny muted">${FULLTEXT_LESSONS.length} שיעורים עם תמלול מלא · ${store.state.lessons.length} שיעורים בספרייה</span>
+      <span class="tiny muted">${FULLTEXT_LESSONS().length} שיעורים עם תמלול מלא · ${store.state.lessons.length} שיעורים בספרייה</span>
       <div class="spacer"></div>
       <span class="tiny muted" id="gCount">${view.q ? results.total + ' תוצאות' : 'הקלד כדי לחפש'}</span>
     </div>
@@ -56,7 +56,9 @@ export function mount(root) {
       box.innerHTML = `<div class="search-empty">
         <span class="empty__icon">${icon('search', 22)}</span>
         <div class="empty__title">חיפוש בתוכן, לא רק בשמות</div>
-        <p class="empty__text">נסה “חסד”, “פתח האוהל” או “גדולה הכנסת אורחים”. התוצאות ייקחו אותך לשנייה המדויקת בנגן.</p>
+        <p class="empty__text">${FULLTEXT_LESSONS().length
+          ? 'הקלד מילה או ביטוי. התוצאות ייקחו אותך לשנייה המדויקת בנגן.'
+          : 'עוד אין תמלולים לחפש בהם. מעלים שיעור ומתמללים — ואז כל מילה כאן ניתנת לחיפוש.'}</p>
       </div>`;
       return;
     }
@@ -64,7 +66,7 @@ export function mount(root) {
       box.innerHTML = `<div class="card card--pad"><div class="empty">
         <span class="empty__icon">${icon('search', 22)}</span>
         <div class="empty__title">לא נמצא “${esc(q)}”</div>
-        <div class="empty__text">אפשר לחפש מילה בודדת, או לנסות ביטוי אחר. החיפוש רץ על ${FULLTEXT_LESSONS.length} שיעורים מתומללים.</div>
+        <div class="empty__text">אפשר לחפש מילה בודדת, או לנסות ביטוי אחר. החיפוש רץ על ${FULLTEXT_LESSONS().length} שיעורים מתומללים.</div>
       </div></div>`;
       return;
     }

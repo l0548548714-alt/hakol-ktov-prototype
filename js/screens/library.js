@@ -68,7 +68,7 @@ export function render() {
     <div>
       <div class="eyebrow">ספרייה</div>
       <h1 class="page-title">שיעורים ותמלולים</h1>
-      <p class="page-sub">${count} שיעורים בארכיון המקומי. חיפוש, סינון ופתיחה של כל תמלול — בלחיצה.</p>
+      <p class="page-sub">${count} שיעורים בארכיון. חיפוש, סינון ופתיחה של כל תמלול — בלחיצה.</p>
     </div>
     <div class="page-head__actions">
       <div class="segmented" role="group" aria-label="תצוגה">
@@ -181,7 +181,7 @@ export function mount(root) {
         label: 'מחיקת שיעור', icon: 'trash', danger: true, onClick: async () => {
           const ok = await confirmDialog({
             title: 'למחוק את השיעור?',
-            body: `השיעור "<b>${esc(l.title)}</b>" יימחק מהספרייה המקומית. בסביבת הדגמה אפשר לשחזר אותו מהגדרות (איפוס נתוני דמו).`,
+            body: `השיעור "<b>${esc(l.title)}</b>" והתמלול שלו יימחקו מהדפדפן. הפעולה אינה ניתנת לשחזור.`,
             confirmLabel: 'מחיקה', danger: true
           });
           if (ok) { store.removeLesson(id); paint(); toast('השיעור נמחק', 'ok'); }

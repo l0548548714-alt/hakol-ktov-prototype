@@ -5,24 +5,17 @@ import {
   $, $$, esc, fmtClock, fmtDuration, fmtDate, toast, openMenu, download,
   copyText, debounce, countWords, confirmDialog, openModal
 } from '../ui.js';
-import { TRANSCRIPT } from '../transcript.js';
-import {
-  REVIEW_ITEMS, reviewPending, markUncertain, replaceInElement, SOURCES, sefariaUrl
-} from '../insights.js';
+import { reviewItemsFor, reviewPending, markUncertain, replaceInElement, sourcesFor, sefariaUrl } from '../insights.js';
 import { buildTxt, buildSrt, buildDocHtml, printPdf, shareUrl } from '../export.js';
+import { getAudio } from '../audio.js';
+import { chaptersFor } from '../srt.js';
 import { openHelp } from '../help.js';
 
-const CHAPTERS = [
-  { t: 0, name: 'פתיחה · הפתח כמידה' },
-  { t: 349, name: 'הריצה והקושי' },
-  { t: 614, name: 'חסד שמקדים בקשה' },
-  { t: 703, name: 'בין השכינה לאדם' },
-  { t: 1054, name: 'יישום מעשי וסיכום' }
-];
+const transcriptOf = lesson => store.transcript(lesson.id) || { paragraphs: [], duration: lesson.duration || 0, sources: [] };
 
-function paragraphHtml(p, lessonId) {
+function paragraphHtml(p, lessonId, lessonTitle) {
   const draft = store.state.editorDrafts?.[lessonId]?.[p.id];
-  const html = draft != null ? draft : markUncertain(esc(p.text), p.id);
+  const html = draft != null ? draft : markUncertain(esc(p.text), p.id, lessonId);
   return `<div class="paragraph" data-p="${p.id}" data-t="${p.t}">
     <span class="paragraph__time">${fmtClock(p.t)}</span>
     <div class="paragraph__body" contenteditable="${canEdit()}" spellcheck="true" data-pid="${p.id}">${html}</div>
@@ -36,12 +29,17 @@ export function render(route = {}) {
   const lesson = store.lesson((route.params || [])[0]) || store.state.lessons[0];
   if (!lesson) {
     return `<div class="empty"><span class="empty__icon">${icon('mic', 22)}</span>
-      <div class="empty__title">לא נמצא שיעור</div>
-      <div class="empty__text">חזור לספרייה ובחר שיעור לפתיחה.</div>
-      <button class="btn btn--primary btn--sm" style="margin-top:8px" data-go="/library">לספרייה</button></div>`;
+      <div class="empty__title">עוד אין שיעור בסביבת העבודה</div>
+      <div class="empty__text">מעלים קובץ שמע ומתמללים — ואז כל הכלים כאן עובדים על התמלול האמיתי.</div>
+      <button class="btn btn--primary btn--sm" style="margin-top:8px" data-go="/new">${icon('plus', 14)} תמלול חדש</button></div>`;
   }
-  const words = TRANSCRIPT.paragraphs.reduce((a, p) => a + countWords(p.text), 0);
-  const pending = reviewPending().length;
+  const TR = transcriptOf(lesson);
+  const PARAS = TR.paragraphs || [];
+  const REVIEW_ITEMS = reviewItemsFor(lesson.id);
+  const SOURCES = sourcesFor(lesson.id);
+  const CHAPTERS = chaptersFor(PARAS);
+  const words = PARAS.reduce((a, p) => a + countWords(p.text), 0);
+  const pending = reviewPending(lesson.id).length;
   const editable = canEdit();
   const cCount = openComments(lesson.id);
   const cmts = commentsFor(lesson.id);
@@ -95,7 +93,7 @@ export function render(route = {}) {
           <div class="player-card__head">
             ${icon('headphones', 15)}
             <b>נגן השיעור</b>
-            <span class="badge badge--gold">הדגמת שמע</span>
+            <span class="badge badge--gold" id="audioBadge">${TR.hasAudio || lesson.hasAudio ? 'הקלטה מקורית' : 'ללא שמע'}</span>
           </div>
           <div class="waveform" id="waveform" role="slider" tabindex="0" aria-label="ציר זמן השמעה" aria-valuemin="0" aria-valuemax="${lesson.duration}" aria-valuenow="0">
             <canvas id="waveCanvas" height="76"></canvas>
@@ -144,7 +142,7 @@ export function render(route = {}) {
           </div>
           <div class="ws-tab-pane is-active" data-pane="sources">
             <div class="source-list">
-              ${SOURCES.map(s => `<div class="source-row">
+              ${SOURCES.length ? SOURCES.map(s => `<div class="source-row">
                 <a class="source-row__main" href="${sefariaUrl(s.ref)}" target="_blank" rel="noopener noreferrer" title="פתיחה בספריא">
                   <span class="source-row__kind">${esc(s.kind)}</span>
                   <span class="source-row__label">${esc(s.label)}</span>
@@ -152,7 +150,9 @@ export function render(route = {}) {
                   ${icon('external', 11)}
                 </a>
                 <button class="icon-btn" data-seek="${s.t}" aria-label="השמעת המקור">${icon('playCircle', 14)}</button>
-              </div>`).join('')}
+              </div>`).join('') : `<div class="tiny muted" style="padding:14px 6px;text-align:center;line-height:1.7">
+                בשיעור הזה לא זוהו מקורות עם מראה מקום. אפשר לחפש ידנית במרכז ה-AI: „חלץ את כל המקורות שהוזכרו”.
+              </div>`}
             </div>
             <div class="ws-tab-foot">
               <span class="tiny muted">${icon('info', 11)} קישורים אמיתיים לספריא</span>
@@ -192,12 +192,12 @@ export function render(route = {}) {
           <div class="row" style="margin-bottom:9px"><b style="font-size:12px">נתוני התמלול</b></div>
           <div class="match-card">
             <div class="match-card__row"><span>מילים</span><b>${words.toLocaleString('he-IL')}</b></div>
-            <div class="match-card__row"><span>פסקאות</span><b>${TRANSCRIPT.paragraphs.length}</b></div>
+            <div class="match-card__row"><span>פסקאות</span><b>${PARAS.length}</b></div>
             <div class="match-card__row"><span>זמן קריאה</span><b>${Math.ceil(words / 200)} דק׳</b></div>
-            <div class="match-card__row"><span>דיוק מוערך</span><b style="color:var(--green)">98.2%</b></div>
+            <div class="match-card__row"><span>מודל</span><b>${esc(lesson.model || '—')}</b></div>
             <div class="match-card__row"><span>סטטוס</span><b>${lesson.status === 'review' ? 'לבדיקה' : 'מוכן'}</b></div>
           </div>
-          <div class="tiny muted" style="margin-top:9px;line-height:1.6">${icon('info', 11)} השמע הוא ציר זמן מדומה; אין קובץ אודיו בהדגמה.</div>
+          <div class="tiny muted" style="margin-top:9px;line-height:1.6">${icon('info', 11)} ${lesson.hasAudio ? 'השמע הוא הקובץ שהעליתם, נשמר בדפדפן הזה.' : 'לא נשמר קובץ שמע לשיעור הזה — הנגן מציג ציר זמן בלבד.'}</div>
         </div>
       </aside>
 
@@ -240,7 +240,7 @@ export function render(route = {}) {
               </div>
             </div>
             <div id="paragraphs">
-              ${TRANSCRIPT.paragraphs.map(p => paragraphHtml(p, lesson.id)).join('')}
+              ${PARAS.map(p => paragraphHtml(p, lesson.id)).join('')}
             </div>
             <div class="tiny muted" style="text-align:center;padding:26px 0 0">
               סוף התמלול · ${words.toLocaleString('he-IL')} מילים
@@ -251,7 +251,7 @@ export function render(route = {}) {
         <div class="editor-foot">
           <span><b id="wordCount">${words.toLocaleString('he-IL')}</b> מילים</span>
           <span>·</span>
-          <span id="activeLabel">פסקה 1 מתוך ${TRANSCRIPT.paragraphs.length}</span>
+          <span id="activeLabel">פסקה 1 מתוך ${PARAS.length}</span>
           <div class="spacer"></div>
           <span class="tiny">${icon('keyboard', 12)} רווח לניגון · Ctrl+F לחיפוש · ? לעזרה</span>
         </div>
@@ -266,6 +266,9 @@ export function mount(root, route = {}) {
   const lessonId = workspace.dataset.lesson;
   const lesson = store.lesson(lessonId) || store.state.lessons[0];
   const duration = lesson.duration;
+  const REVIEW_ITEMS = reviewItemsFor(lesson.id);
+  const SOURCES = sourcesFor(lesson.id);
+  const TR = transcriptOf(lesson);
   const editable = canEdit();
 
   let time = 0, playing = false, rate = 1, lastTs = 0, timerId = null;
@@ -274,7 +277,9 @@ export function mount(root, route = {}) {
 
   const paraEls = () => Array.from(root.querySelectorAll('.paragraph'));
   let paraData = paraEls().map(el => ({ el, t: +el.dataset.t, body: el.querySelector('.paragraph__body') }));
-  const total = duration;
+  let total = duration;
+  let audio = null;
+  let audioUrl = null;
 
   /* סמן מילים לא ודאיות גם בפסקאות שכבר נערכו (טיוטה) */
   const markEditedParagraphs = () => {
@@ -376,11 +381,15 @@ export function mount(root, route = {}) {
 
   const tick = () => {
     if (!playing) return;
-    const now = performance.now();
-    time = Math.min(total, time + ((now - lastTs) / 1000) * rate);
-    lastTs = now;
+    if (audio && !audio.paused) {
+      time = Math.min(total, audio.currentTime);
+    } else {
+      const now = performance.now();
+      time = Math.min(total, time + ((now - lastTs) / 1000) * rate);
+      lastTs = now;
+    }
     paintTime();
-    if (time >= total) pause();
+    if (time >= total - 0.05) pause();
   };
   const paintTime = () => {
     curEl.textContent = fmtClock(time);
@@ -395,13 +404,17 @@ export function mount(root, route = {}) {
     if (time >= total - 0.4) time = 0;
     playing = true;
     lastTs = performance.now();
+    if (audio) {
+      try { audio.currentTime = time; audio.playbackRate = rate; audio.play().catch(() => {}); } catch { /* ignore */ }
+    }
     if (timerId) clearInterval(timerId);
-    timerId = setInterval(tick, 180);
+    timerId = setInterval(tick, 120);
     playBtn.innerHTML = icon('pause', 20);
     playBtn.setAttribute('aria-label', 'השהה');
   };
   const pause = () => {
     playing = false;
+    if (audio && !audio.paused) { try { audio.pause(); } catch { /* ignore */ } }
     if (timerId) clearInterval(timerId);
     timerId = null;
     playBtn.innerHTML = icon('play', 20);
@@ -409,9 +422,30 @@ export function mount(root, route = {}) {
   };
   const seek = (t, { resume = false } = {}) => {
     time = Math.max(0, Math.min(total, t));
+    if (audio) { try { audio.currentTime = time; } catch { /* ignore */ } }
     paintTime();
     if (resume) play();
   };
+
+  /* ---------- the real recording ---------- */
+  const totalTimeEl = root.querySelector('#totalTime');
+  (async () => {
+    if (!lesson.hasAudio) return;
+    const blob = await getAudio(lesson.id).catch(() => null);
+    if (!blob) return;
+    audioUrl = URL.createObjectURL(blob);
+    audio = new Audio(audioUrl);
+    audio.preload = 'metadata';
+    audio.addEventListener('loadedmetadata', () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        total = audio.duration;
+        if (totalTimeEl) totalTimeEl.textContent = fmtClock(total);
+        drawWave(time / total);
+      }
+    });
+    audio.addEventListener('ended', () => { pause(); time = 0; paintTime(); });
+    try { audio.currentTime = time; audio.playbackRate = rate; } catch { /* ignore */ }
+  })();
 
   playBtn.addEventListener('click', () => playing ? pause() : play());
   root.querySelector('#back15').addEventListener('click', () => seek(time - 15));
@@ -435,13 +469,19 @@ export function mount(root, route = {}) {
     const items = [0.5, 0.75, 1, 1.25, 1.5, 2].map(r => ({
       label: `${r}x${r === 1 ? ' (רגיל)' : ''}`, key: String(r), onClick: () => {
         rate = r; rateLabel.textContent = r + 'x';
+        if (audio) { try { audio.playbackRate = r; } catch { /* ignore */ } }
         toast(`מהירות השמעה: ${r}x`, 'info', { duration: 1600 });
       }
     }));
     openMenu(e.currentTarget, items);
   });
 
-  root.querySelector('#volBtn').addEventListener('click', () => toast('אין קובץ שמע בהדגמה — הנגן מדמה ציר זמן', 'info'));
+  root.querySelector('#volBtn').addEventListener('click', () => {
+    if (!audio) { toast('לא נשמר קובץ שמע לשיעור הזה', 'info'); return; }
+    audio.muted = !audio.muted;
+    toast(audio.muted ? 'השמע הושתק' : 'השמע הופעל', 'info', { duration: 1400 });
+    root.querySelector('#volBtn').innerHTML = icon(audio.muted ? 'volumeX' : 'volume', 16);
+  });
 
   root.querySelectorAll('[data-seek]').forEach(btn => btn.addEventListener('click', () => {
     const t = +btn.dataset.seek;
@@ -540,10 +580,10 @@ export function mount(root, route = {}) {
   const reviewTitle = root.querySelector('#reviewTitle');
   const reviewBar = root.querySelector('#reviewBar');
   const reviewBtn = root.querySelector('#reviewBtn');
-  const decidedCount = () => REVIEW_ITEMS.length - reviewPending().length;
+  const decidedCount = () => REVIEW_ITEMS.length - reviewPending(lesson.id).length;
 
   const paintBadge = () => {
-    const n = reviewPending().length;
+    const n = reviewPending(lesson.id).length;
     const pill = root.querySelector('#reviewCount');
     if (pill) pill.textContent = String(n);
     const flow = root.querySelector('#flowReview');
@@ -954,11 +994,11 @@ export function mount(root, route = {}) {
             download(lesson.title + '.srt', buildSrt(paras, total), 'text/plain;charset=utf-8');
             toast('קובץ הכתוביות הורד', 'ok');
           } else if (fmt === 'docx') {
-            const html = buildDocHtml(lesson, paras, { timestamps, sources, publicUrl: pub });
+            const html = buildDocHtml(lesson, paras, { timestamps, sources: sources ? SOURCES : [], publicUrl: pub });
             download(lesson.title + '.doc', html, 'application/msword');
             toast('מסמך Word הורד — נפתח בוורד וניתן לערוך', 'ok');
           } else {
-            printPdf(lesson, paras, { timestamps, sources, publicUrl: pub });
+            printPdf(lesson, paras, { timestamps, sources: sources ? SOURCES : [], publicUrl: pub });
             toast('נפתח חלון הדפסה — בחר „שמור כ-PDF”', 'ok', { duration: 4200 });
           }
           close();
@@ -1082,6 +1122,8 @@ export function mount(root, route = {}) {
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', onResize);
     if (timerId) clearInterval(timerId);
+    if (audio) { try { audio.pause(); } catch { /* ignore */ } }
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
     try { CSS.highlights?.delete('find'); CSS.highlights?.delete('find-current'); } catch {}
   };
 }

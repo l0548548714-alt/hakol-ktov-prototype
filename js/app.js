@@ -1,7 +1,8 @@
 import { icon, logoSvg } from './icons.js';
-import { store, session, role, ROLES } from './store.js';
+import { store, role, ROLES } from './store.js';
 import { parseRoute, navigate } from './router.js';
 import { $, $$, esc, openModal, openMenu, toast, fmtDuration } from './ui.js';
+import { ready, getUser, watch, signOutUser } from './auth.js';
 import * as auth from './screens/auth.js';
 import * as dashboard from './screens/dashboard.js';
 import * as newScreen from './screens/new.js';
@@ -22,7 +23,7 @@ const SCREENS = {
   '/new': { mod: newScreen, label: 'תמלול חדש' },
   '/workspace': { mod: workspace, label: 'סביבת תמלול', flush: true },
   '/search': { mod: searchScreen, label: 'חיפוש בכל השיעורים' },
-  '/library': { mod: library, label: 'ספרייה' },
+  '/library': { mod: library, label: 'ספרייה', count: () => store.state.lessons.length },
   '/ai': { mod: ai, label: 'מרכז AI' },
   '/glossary': { mod: glossary, label: 'מילון מונחים' },
   '/settings': { mod: settings, label: 'הגדרות' },
@@ -86,13 +87,13 @@ function shellHTML(path) {
       </div>
       <div class="sidebar__foot">
         <div class="sidebar-note">${icon('shield', 14)}
-          <div><b>סביבת הדגמה</b><br>נתונים פיקטיביים, ללא חיבור לאתר החי.</div>
+          <div><b>מחובר</b><br>תמלול וצ׳אט דרך Gemini · חשבון Firebase.</div>
         </div>
         <button class="user-card" id="userCard">
-          <span class="avatar">${esc(user.initials || 'דכ')}</span>
+          <span class="avatar">${esc(user.initials || 'א')}</span>
           <span class="user-card__meta">
             <span class="user-card__name js-user-name">${esc(user.name)}</span>
-            <span class="user-card__role js-user-role">${esc(user.role)}</span>
+            <span class="user-card__role js-user-role">${esc(user.role || user.email || '')}</span>
           </span>
           ${icon('chevronDown', 14)}
         </button>
@@ -108,7 +109,7 @@ function shellHTML(path) {
           <strong>${SCREENS[path]?.label || ''}</strong>
         </nav>
         <div class="topbar__spacer"></div>
-        <button class="role-chip" id="roleChip" aria-label="התפקיד בהדגמה" data-tip="צפייה במערכת בתפקיד אחר">
+        <button class="role-chip" id="roleChip" aria-label="התפקיד" data-tip="צפייה במערכת בתפקיד אחר">
           ${icon('users', 13)} <span id="roleLabel">${role().label}</span> ${icon('chevronDown', 11)}
         </button>
         <button class="topbar__search" id="paletteBtn" aria-label="חיפוש מהיר">
@@ -116,7 +117,7 @@ function shellHTML(path) {
         </button>
         <button class="icon-btn icon-btn--bd" id="themeBtn" aria-label="מצב יום/לילה" data-tip="מצב יום/לילה">${icon(store.state.theme === 'dark' ? 'sun' : 'moon', 17)}</button>
         <button class="icon-btn icon-btn--bd" id="helpBtn" aria-label="עזרה במסך הזה" data-tip="עזרה במסך הזה">${icon('info', 17)}</button>
-        <button class="avatar" id="avatarBtn" aria-label="תפריט משתמש" style="cursor:pointer">${esc(store.state.user.initials || 'דכ')}</button>
+        <button class="avatar" id="avatarBtn" aria-label="תפריט משתמש" style="cursor:pointer">${esc(user.initials || 'א')}</button>
       </header>
       <main class="view" id="view" tabindex="-1"></main>
     </div>
@@ -149,11 +150,14 @@ function mountShell() {
   });
   $('#avatarBtn')?.addEventListener('click', e => openMenu(e.currentTarget, [
     { label: 'הפרופיל שלי', icon: 'user', onClick: () => navigate('/settings') },
-    { label: 'העדפות תצוגה', icon: 'sliders', onClick: () => navigate('/settings') },
+    { label: 'מפתח Gemini', icon: 'key', onClick: () => navigate('/settings') },
     { label: 'עזרה ותמיכה', icon: 'info', onClick: () => openHelp(helpPathOf(parseRoute().path)) },
     '-',
     { label: 'לוח הפרויקט', icon: 'layout', onClick: () => navigate('/project') },
-    { label: 'יציאה מהדמו', icon: 'logOut', danger: true, onClick: () => { session.clear(); navigate('/login'); } }
+    { label: 'יציאה מהמערכת', icon: 'logOut', danger: true, onClick: async () => {
+      await signOutUser().catch(() => {});
+      navigate('/login', { replace: true });
+    } }
   ], { align: 'end' }));
   $('#userCard')?.addEventListener('click', () => navigate('/settings'));
   $('#menuBtn')?.addEventListener('click', () => {
@@ -175,8 +179,8 @@ function syncThemeIcon() {
 function refreshShell() {
   const u = store.state.user;
   $$('.js-user-name').forEach(el => el.textContent = u.name);
-  $$('.js-user-role').forEach(el => el.textContent = u.role);
-  $$('.avatar').forEach(el => { if (el.id === 'avatarBtn' || el.closest('.user-card')) el.textContent = u.initials || 'דכ'; });
+  $$('.js-user-role').forEach(el => el.textContent = u.role || u.email || '');
+  $$('.avatar').forEach(el => { if (el.id === 'avatarBtn' || el.closest('.user-card')) el.textContent = u.initials || 'א'; });
   const r = $('#roleLabel');
   if (r) r.textContent = role().label;
 }
@@ -243,8 +247,12 @@ function renderRoute() {
   const def = SCREENS[route.path] || SCREENS['/dashboard'];
   if (!def) return;
 
-  if (!def.bare && !session.get()) {
+  if (!def.bare && !getUser()) {
     navigate('/login', { replace: true });
+    return;
+  }
+  if (route.path === '/login' && getUser()) {
+    navigate('/dashboard', { replace: true });
     return;
   }
 
@@ -255,8 +263,8 @@ function renderRoute() {
     app.innerHTML = def.mod.render(route);
     cleanup = def.mod.mount(app, route) || null;
     document.title = route.path === '/p'
-      ? `שיעור · הקול כתוב`
-      : 'הקול כתוב · אולפן תמלול חכם — אבטיפוס';
+      ? 'שיעור · הקול כתוב'
+      : 'הקול כתוב · אולפן תמלול חכם';
     return;
   }
 
@@ -267,22 +275,40 @@ function renderRoute() {
   view.innerHTML = def.mod.render(route);
   cleanup = def.mod.mount(view, route) || null;
   document.title = `${def.label} · הקול כתוב`;
+}
 
+/* ---------------- boot ---------------- */
+async function boot() {
+  const bootScreen = document.getElementById('app');
+  if (bootScreen) {
+    bootScreen.innerHTML = `<div class="boot-screen"><span class="spinner"></span><span>מתחבר לאולפן…</span></div>`;
+  }
+  await ready();
+  store.init(getUser());
+  if (!location.hash) navigate(getUser() ? '/dashboard' : '/login', { replace: true });
+  renderRoute();
+
+  watch(user => {
+    const prevUid = store.state.user.uid || null;
+    const nextUid = user?.uid || null;
+    if (prevUid === nextUid) return;   // token refresh — nothing to re-render
+    store.init(user);
+    const route = parseRoute();
+    if (!user && !SCREENS[route.path]?.bare) { navigate('/login', { replace: true }); return; }
+    renderRoute();
+  });
 }
 
 window.addEventListener('hashchange', renderRoute);
-window.addEventListener('DOMContentLoaded', () => {
-  if (!location.hash) navigate('/dashboard', { replace: true });
-  renderRoute();
-});
+boot();
 
 document.addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
-    if (session.get()) openPalette();
+    if (getUser()) openPalette();
   }
-  if (e.key === '?' && !typing && !e.ctrlKey && !e.metaKey && session.get()) {
+  if (e.key === '?' && !typing && !e.ctrlKey && !e.metaKey && getUser()) {
     e.preventDefault();
     openShortcuts();
   }

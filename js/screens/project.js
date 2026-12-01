@@ -33,10 +33,10 @@ const SCREENS = [
   ['/ai', 'מרכז AI', 'צ׳אט וכלים על השיעור', 'sparkles'],
   ['/glossary', 'מילון מונחים', 'הוספה, עריכה, קטגוריות', 'book'],
   ['/settings', 'הגדרות', 'פרופיל, תצוגה, דמו', 'settings'],
-  ['/workspace/l1', 'סביבת תמלול', 'נגן, סנכרון, אימות, מקורות', 'mic'],
+  ['/workspace', 'סביבת תמלול', 'נגן, סנכרון, אימות, מקורות', 'mic'],
   ['/search', 'חיפוש בכל השיעורים', 'טקסט, שיעורים ומילון', 'search'],
-  ['/p/l1', 'עמוד שיעור ציבורי', 'נגן, תמלול ומקורות', 'external'],
-  ['/login', 'מסך כניסה', 'טופס הדגמה וכניסת אורח', 'user']
+  ['/p', 'עמוד שיעור ציבורי', 'נגן, תמלול ומקורות', 'external'],
+  ['/login', 'מסך כניסה', 'Firebase Auth — דוא״ל, סיסמה ו-Google', 'user']
 ];
 
 export function render() {
@@ -49,7 +49,7 @@ export function render() {
     <div>
       <div class="eyebrow">ניהול פרויקט</div>
       <h1 class="page-title">לוח הפרויקט</h1>
-      <p class="page-sub">מצב הבנייה של אבטיפוס "הקול כתוב — Premium". שלב 4 נעול עד לאישור מפורש. אין פריסה ואין שינוי באתר החי.</p>
+      <p class="page-sub">מצב הבנייה של "הקול כתוב — Premium": אימות אמיתי, תמלול Gemini דרך השרת, עריכה, AI וייצוא.</p>
     </div>
     <div class="page-head__actions">
       <button class="btn" id="copyReport">${icon('copy', 15)} העתקת דוח</button>
@@ -60,8 +60,8 @@ export function render() {
   <div class="board-hero">
     <div class="board-hero__main">
       <div class="eyebrow" style="color:#D9C79A">AKOL-KATUV-PREMIUM-PROTOTYPE</div>
-      <h1 style="margin-top:6px">אבטיפוס עצמאי · ${pct}% מהמשימות הושלמו</h1>
-      <p>שלושה שלבים הושלמו: מחקר, שפת עיצוב ואבטיפוס אינטראקטיבי מלא. ${waiting} משימה ממתינה לאישור שלך לפני כל צעד נוסף.</p>
+      <h1 style="margin-top:6px">המערכת החיה · ${pct}% מהמשימות הושלמו</h1>
+      <p>אימות Firebase, העלאת שמע ל-Gemini, תמלול בשני שלבים, נגן מסונכרן, צ׳אט וייצוא — הכול עובד. ${waiting} משימה ממתינה לאישור.</p>
       <div class="board-progress">
         <b>${pct}%</b>
         <div class="progress"><div class="progress__bar" style="width:${pct}%;background:linear-gradient(90deg,#B99A61,#D9C79A)"></div></div>
@@ -70,7 +70,7 @@ export function render() {
     </div>
     <div class="board-hero__side">
       <div class="board-kpi"><b>11</b><span>מסכים מלאים</span><div class="board-kpi__bar"><i style="width:100%"></i></div></div>
-      <div class="board-kpi"><b>${store.state.lessons.length}</b><span>שיעורי דמו</span><div class="board-kpi__bar"><i style="width:100%"></i></div></div>
+      <div class="board-kpi"><b>${store.state.lessons.length}</b><span>שיעורים בארכיון</span><div class="board-kpi__bar"><i style="width:100%"></i></div></div>
       <div class="board-kpi"><b>${store.state.glossary.length}</b><span>מונחים במילון</span><div class="board-kpi__bar"><i style="width:100%;background:var(--gold)"></i></div></div>
       <div class="board-kpi"><b>0</b><span>שינויים באתר החי</span><div class="board-kpi__bar"><i style="width:0%"></i></div></div>
     </div>
@@ -108,9 +108,9 @@ export function render() {
     <div>
       <div class="section-head"><h2>בעיות וסיכונים</h2><div class="spacer"></div><span class="badge badge--amber">2 פתוחות</span></div>
       <div class="card card--pad">
-        <div class="issue issue--warn">${icon('alert', 15, 'issue__icon')}<div><b>אין קובץ אודיו אמיתי בהדגמה</b><span>הנגן מדמה ציר זמן; ניגון שמע אמיתי ייבדק רק בסביבה החיה.</span></div></div>
-        <div class="issue issue--warn">${icon('alert', 15, 'issue__icon')}<div><b>תשובות AI קבועות מראש</b><span>אין מודל מחובר — התוכן מסומן כדמו בכל תשובה.</span></div></div>
-        <div class="issue issue--ok">${icon('checkCircle', 15, 'issue__icon')}<div><b>האתר החי לא נגעתי בו</b><span>לא בוצעה פריסה, לא נערכו קבצים ולא נקראו נתוני משתמשים.</span></div></div>
+        <div class="issue issue--warn">${icon('alert', 15, 'issue__icon')}<div><b>השיעורים נשמרים בדפדפן</b><span>אין עדיין מסד נתונים בענן — שיעור שנוצר במחשב אחד לא ייפתח באחר.</span></div></div>
+        <div class="issue issue--warn">${icon('alert', 15, 'issue__icon')}<div><b>מפתח Gemini אישי נדרש</b><span>התמלול והצ׳אט רצים על המפתח של המשתמש, כמו באתר החי.</span></div></div>
+        <div class="issue issue--ok">${icon('checkCircle', 15, 'issue__icon')}<div><b>האתר החי לא נגעתי בו</b><span>akol-catuv.web.app לא שונה — רק פרויקט Firebase שלו משמש לאימות.</span></div></div>
         <div class="issue issue--info">${icon('info', 15, 'issue__icon')}<div><b>נגישות — כיסוי חלקי</b><span>תווי aria ופוקוס קיימים; לא הורץ audit מלא (Lighthouse/axe).</span></div></div>
       </div>
 
@@ -151,7 +151,7 @@ export function render() {
           <div>
             <b style="font-size:13px;color:var(--gold-ink)">שער אישור</b>
             <div class="tiny" style="color:var(--gold-ink);opacity:.85;line-height:1.7;margin-top:3px">
-              האבטיפוס מוכן לבדיקה. שלב ההטמעה באתר החי לא יתחיל ללא אישור מפורש ונפרד, וגם אז — בתוכנית נפרדת עם גיבוי ו-Rollback.
+              המערכת עובדת על שיעורים אמיתיים. שלב ההטמעה באתר החי (akol-catuv) לא יתחיל ללא אישור מפורש ונפרד.
             </div>
           </div>
         </div>
@@ -164,12 +164,11 @@ export function mount(root) {
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => navigate(b.dataset.go)));
   root.querySelector('#copyReport').addEventListener('click', async () => {
     const text = [
-      'הקול כתוב — דוח אבטיפוס',
+      'הקול כתוב — דוח מערכת',
       `הושלמו ${PROJECT_TASKS.filter(t => t[3] === 'הושלם').length} מתוך ${PROJECT_TASKS.length} משימות.`,
-      'שלבים 1–3 הושלמו; שלב 4 ממתין לאישור.',
-      'האתר החי לא שונה, לא נפרס דבר.',
-      'הרחבות v2: תור אימות, מקורות ספריא, חיפוש גלובלי, עמוד ציבורי, תפקידים, ייצוא Word/PDF, ניקוד, נגישות וסיור מודרך.',
-      'מגבלות: אין אודיו אמיתי, אין מודל AI מחובר, ההורדות לא הורצו, נגישות בכיסוי חלקי.'
+      'אימות Firebase, תמלול Gemini דרך שרת Node, נגן מסונכרן, תור אימות, צ׳אט וייצוא — פעילים.',
+      'האתר החי akol-catuv.web.app לא שונה.',
+      'מגבלות: שיעורים נשמרים בדפדפן; מפתח Gemini אישי נדרש; אין עדיין מסד נתונים בענן.'
     ].join('\n');
     try { await navigator.clipboard.writeText(text); toast('הדוח הועתק', 'ok'); }
     catch { toast('ההעתקה נחסמה בדפדפן', 'err'); }

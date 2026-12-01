@@ -63,7 +63,7 @@ export function render() {
       ${icon('info', 17)}
       <div class="tiny" style="color:var(--muted);line-height:1.75">
         <b style="color:var(--ink);font-size:12px">איך המילון משפיע על התמלול?</b><br>
-        כל מונח נשלח למודל כהנחיה, כך ששמות פרשנים ומושגים נכתבים נכון גם כשהם נאמרים מהר. בהדגמה — המילון נשמר מקומית בלבד.
+        כל מונח נשלח למודל כהנחיה בכל תמלול, כך ששמות פרשנים ומושגים נכתבים נכון גם כשהם נאמרים מהר. המילון נשמר בחשבון הזה בדפדפן.
       </div>
     </div>
   </div>`;
@@ -150,10 +150,8 @@ export function mount(root) {
   }));
   $('#importBtn').addEventListener('click', e => {
     openMenu(e.currentTarget, [
-      { header: true, label: 'ייבוא מונחים (הדגמה)' },
-      { label: 'מקובץ CSV', icon: 'fileText', onClick: () => toast('בהדגמה אין קריאת קבצים — הוסף מונח ידנית', 'info') },
-      { label: 'משיעור קודם', icon: 'book', onClick: () => toast('זוהו 4 מונחים חדשים בשיעור "פרשת וירא" (הדגמה)', 'ok') },
-      { label: 'ממילון המכון', icon: 'database', onClick: () => toast('בהדגמה אין חיבור למילון המכון', 'info') }
+      { header: true, label: 'הוספה מהירה' },
+      { label: 'מונח חדש', icon: 'plus', onClick: () => toast('מלאו את הטופס בצד — הוא נשמר מיד', 'info') }
     ], { align: 'end' });
   });
 
