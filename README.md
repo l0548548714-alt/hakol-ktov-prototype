@@ -2,6 +2,9 @@
 
 מערכת עובדת (לא דמו): חשבון אמיתי, העלאת שמע, תמלול Gemini בשני שלבים, עריכת תמלול עם נגן מסונכרן, מרכז AI וייצוא.
 
+**כתובת חיה:** https://hakol-ktov-studio.onrender.com
+(הכתובת הקודמת, https://hakol-ktov-prototype.onrender.com, מגישה את אותה מערכת ומפנה את ה-API לשירות החי.)
+
 ## מה עובד
 
 | יכולות | איך זה עובד |
@@ -51,13 +54,24 @@ node server.js            # http://127.0.0.1:8899
 
 ## פריסה ב-Render
 
-שירות **Web Service** יחיד (Node) שמגיש גם את האתר וגם את ה-API:
+שירות **Web Service** (Node) שמגיש גם את האתר וגם את ה-API:
 
-- Build Command: *(ריק)*
+- שם השירות: `hakol-ktov-studio` (`srv-dc7fsbh5efls7387tgdg`), אזור Frankfurt, תוכנית Free
+- Build Command: `npm install`
 - Start Command: `npm start`
 - Health Check Path: `/api/health`
+- כתובת: https://hakol-ktov-studio.onrender.com
 
-שירות ה-Static Site הישן (`hakol-ktov-prototype`) נשאר כגרסת אבטיפוס; האפליקציה החיה היא שירות ה-Web.
+שירות ה-Static Site הישן (`hakol-ktov-prototype`, `srv-dc7f3859fdbs73ac40dg`) נבנה מאותו מאגר ומגיש את אותו אתר; כשהדף רץ עליו, `js/config.js` מפנה את הקריאות ל-API של שירות ה-Web.
+
+**עדכון גרסה:** `git push` ואז Manual Deploy → Deploy latest commit בכל אחד מהשירותים (למאגר ציבורי אין auto-deploy ללא Blueprint).
+
+### הגדרה חד-פעמית ב-Firebase (לכניסת Google)
+
+כניסה עם דוא״ל וסיסמה עובדת מכל דומיין. כניסת Google דורשת להוסיף את הדומיינים ב-Firebase Console → Authentication → Settings → Authorized domains:
+
+- `hakol-ktov-studio.onrender.com`
+- `hakol-ktov-prototype.onrender.com`
 
 ## מגבלות ידועות
 
