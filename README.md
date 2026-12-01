@@ -4,7 +4,9 @@
 הפרויקט **אינו מחובר** למערכת החיה, אינו משנה אותה ואינו פורס אליה דבר.
 
 - **אתר חי (לא נגעתי בו):** https://akol-catuv.web.app/app.html
-- **האבטיפוס:** שרת מקומי על `http://127.0.0.1:8899`
+- **האבטיפוס באוויר:** https://hakol-ktov-prototype.onrender.com
+- **אבטיפוס מקומי:** `http://127.0.0.1:8899`
+- **מאגר:** https://github.com/l0548548714-alt/hakol-ktov-prototype
 - **נתונים:** פיקטיביים בלבד, נשמרים ב-`localStorage` / `sessionStorage` של הדפדפן.
 
 ---
@@ -96,6 +98,15 @@ AKOL-KATUV-PREMIUM-PROTOTYPE/
 - אין וירטואליזציה/ביצועים לקבצים גדולים (רעיון 9 לא נבחר).
 - תשובות AI נכתבות מראש ומסומנות כ"הדגמה" בכל הודעה; הניקוד מגיע ממילון מילים מוכר.
 - קישורי המקורות נפתחים בספריא — אין קריאת API חי.
+
+## פריסה (Render) — עודכן 1 בדצמבר 2026
+
+- **סוג שירות:** Static Site (ללא build) בחשבון Render של משה, אזור Frankfurt.
+- **כתובת:** https://hakol-ktov-prototype.onrender.com
+- **מקור:** המאגר הציבורי `l0548548714-alt/hakol-ktov-prototype`, ענף `main`.
+- **הגדרות:** Build Command ריק, Publish Directory `./`, אין משתני סביבה.
+- **דף הנחיתה הקיים** ב-`hakol-ktov.onrender.com` (השירות `hakol-katuv`) **לא נגעתי בו**.
+- עדכון תוכן: דחיפת קומיט ל-`main` ואז Manual Deploy בדשבורד (אין Auto-Deploy למאגר ציבורי ללא Blueprint).
 
 ## בדיקות
 
