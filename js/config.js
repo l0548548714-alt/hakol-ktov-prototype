@@ -12,14 +12,18 @@ export const FIREBASE_CONFIG = {
   appId: '1:730890634118:web:c9fb754c33aa239ef62207'
 };
 
-/* The studio backend. Same origin when the app is served by our own
-   Node server; override with ?api=https://… for local frontend work. */
+/* The studio backend. Same origin when the app is served by the Node
+   server; the older static-site host talks to the studio service. Override
+   with ?api=https://… for local frontend work. */
+const STUDIO_API = 'https://hakol-ktov-studio.onrender.com';
+const STATIC_HOSTS = ['hakol-ktov-prototype.onrender.com'];
+
 export const API_BASE = (() => {
   try {
     const q = new URLSearchParams(location.search).get('api');
     if (q) return q.replace(/\/$/, '');
   } catch { /* ignore */ }
-  return '';
+  return STATIC_HOSTS.includes(location.hostname) ? STUDIO_API : '';
 })();
 
 export const GEMINI = 'https://generativelanguage.googleapis.com';
