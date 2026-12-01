@@ -1,7 +1,8 @@
 import { icon, logoSvg } from '../icons.js';
 import { navigate } from '../router.js';
 import { $, toast } from '../ui.js';
-import { signIn, signUp, resetPassword, signInWithGoogle, authError } from '../auth.js';
+import { signIn, signUp, resetPassword, signInWithGoogle, authError, getUser } from '../auth.js';
+import { store } from '../store.js';
 
 const view = { mode: 'signin', busy: false, error: '' };
 
@@ -115,8 +116,11 @@ export function mount() {
     try {
       busy(true, 'מתחבר…');
       await fn();
+      // Reload the account state (the display name is set right after sign-up)
+      // and let the router render the app for the signed-in user.
+      store.init(getUser());
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
       toast('נכנסת למערכת', 'ok', { duration: 1600 });
-      // The auth listener re-renders the app; nothing else to do here.
     } catch (err) {
       busy(false);
       setError(authError(err?.code, err?.message));
