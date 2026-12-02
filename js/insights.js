@@ -5,13 +5,14 @@
 import { store } from './store.js';
 import { esc } from './ui.js';
 
-const UNCERTAIN = /([\u0590-\u05FF][\u0590-\u05FF"׳״'\-]{1,29})\s*\[\?\]/g;
+/* מסומן היום [לא ברור]; [?] נשאר נתמך לתמלולים ישנים. */
+const UNCERTAIN = /([\u0590-\u05FF][\u0590-\u05FF"׳״'\-]{1,29})\s*(?:\[\?\]|\[לא ברור\])/g;
 
 export const sefariaUrl = ref => `https://www.sefaria.org/${encodeURIComponent(ref)}?lang=he`;
 
 export const transcriptOf = lessonId => store.transcript(lessonId);
 
-/* Every "[?]" the model was unsure about becomes a review item. */
+/* Every "[לא ברור]" the model was unsure about becomes a review item. */
 export function reviewItemsFor(lessonId) {
   const tr = transcriptOf(lessonId);
   if (!tr) return [];
@@ -52,7 +53,7 @@ export function sourcesFor(lessonId) {
   return (tr && Array.isArray(tr.sources)) ? tr.sources : [];
 }
 
-/* Mark uncertain words inside a paragraph, hiding the "[?]" marker. */
+/* Mark uncertain words inside a paragraph, hiding the "[לא ברור]" marker. */
 export function markUncertain(html, pid, lessonId) {
   const st = reviewState();
   const items = reviewItemsFor(lessonId).filter(it => it.pid === pid && !st[it.id]);
