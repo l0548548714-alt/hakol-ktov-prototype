@@ -265,7 +265,11 @@ function normalizeSRT(srt, durationSec) {
     if (!text) continue;
     let start = Math.max(0, cue.start);
     let end = Math.max(cue.end, cue.start);
-    if (limitMs !== null && start >= limitMs - 300) continue;
+    /* The end of the recording is not a wall: a measured duration can run a
+       little short and a continuation can drift. Only text far past the file
+       is dropped; the last words of the lesson are kept. */
+    if (limitMs !== null && start > limitMs + 60000) continue;
+    if (limitMs !== null && start >= limitMs) start = Math.max(prevEnd, Math.max(0, limitMs - 500));
     if (limitMs !== null) end = Math.min(end, limitMs);
     if (start < prevEnd) start = prevEnd;
     if (end <= start) end = Math.min(start + 1000, limitMs !== null ? limitMs : start + 1000);
@@ -349,26 +353,47 @@ const renderSrt = cues => cues
 
 /* A continuation restarts timestamps near zero; shift it to begin right
    after the last cue, then keep every cue ordered. */
-/* A continuation repeats the last words it was given as context, so the
-   repeated cue at the seam is dropped instead of doubling the lesson. */
+/* A continuation repeats the words it was given as context. Only that
+   repeated prefix is removed: a cue keeps whatever came after the repeat, so
+   the seam never deletes words the rabbi actually said. */
+const seamTokens = text => {
+  const tokens = [];
+  const re = /\S+/g;
+  let m;
+  while ((m = re.exec(String(text || '')))) tokens.push({ raw: m[0], index: m.index });
+  return tokens;
+};
+const seamWord = raw => raw.replace(/[.,!?;:…"׳״'()\-]/g, '');
+const seamWords = text => seamTokens(text).map(t => seamWord(t.raw)).filter(Boolean);
+
+/* How many words at the start of the cue repeat the end of the base. A short
+   match is left alone: a duplicate word is better than a lost word. */
+function repeatedPrefixLength(cueText, baseWords, min = 4) {
+  const cueWords = seamWords(cueText);
+  const tail = baseWords.slice(-24);
+  for (let n = Math.min(tail.length, cueWords.length); n >= min; n--) {
+    if (tail.slice(-n).join(' ') === cueWords.slice(0, n).join(' ')) return n;
+  }
+  return 0;
+}
+
 function appendSrt(baseSrt, moreSrt, limitMs = null) {
   const base = parseSrtCues(baseSrt);
   const more = parseSrtCues(moreSrt);
   if (!base.length || !more.length) return baseSrt;
 
-  const words = text => text
-    .replace(/[.,!?;:…"׳״'()\-]/g, ' ')
-    .split(/\s+/).filter(Boolean);
-  const tailWords = new Set(words(base[base.length - 1].text).slice(-8));
-  const repeated = cue => {
-    const cueWords = words(cue.text);
-    if (!cueWords.length || cueWords.length > 14) return false;
-    const shared = cueWords.filter(w => tailWords.has(w)).length;
-    return shared >= 4 && shared / cueWords.length >= 0.5;
-  };
-  let skip = 0;
-  while (skip < 2 && skip < more.length && repeated(more[skip])) skip++;
-  const rest = more.slice(skip);
+  const baseWords = base.slice(-3).flatMap(cue => seamWords(cue.text));
+  const rest = more.slice();
+  /* A cue that is nothing but the repetition is dropped; a cue that carries
+     on after the repeat keeps the words that follow it. */
+  for (let i = 0; i < 2 && i < rest.length;) {
+    const overlap = repeatedPrefixLength(rest[i].text, baseWords);
+    if (!overlap) break;
+    const tokens = seamTokens(rest[i].text).filter(t => seamWord(t.raw));
+    if (overlap >= tokens.length) { rest.splice(i, 1); continue; }
+    rest[i] = { ...rest[i], text: rest[i].text.slice(tokens[overlap].index).trim() };
+    break;
+  }
   if (!rest.length) return baseSrt;
 
   const lastEnd = base[base.length - 1].end;
@@ -379,7 +404,7 @@ function appendSrt(baseSrt, moreSrt, limitMs = null) {
     const text = cue.text;
     if (!text) continue;
     const start = Math.max(cue.start + shift, prevEnd);
-    if (limitMs !== null && start > limitMs + 2000) continue;
+    if (limitMs !== null && start > limitMs + 60000) continue;
     const end = Math.max(cue.end + shift, start + 300);
     cues.push({ start, end, text });
     prevEnd = end;
