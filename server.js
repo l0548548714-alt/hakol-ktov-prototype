@@ -16,6 +16,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'akol-catuv';
@@ -139,11 +140,43 @@ function throttle(uid, ms = 2500) {
 }
 
 /* ---------------- jobs ---------------- */
+/* Jobs are kept outside the served folder so a restart does not erase a
+   finished transcription. Saving is best effort and never changes a status. */
+const JOB_DIR = process.env.JOB_DIR || path.join(os.tmpdir(), 'akol-studio-jobs');
 const jobs = new Map();
+
+function saveJob(job) {
+  try {
+    fs.mkdirSync(JOB_DIR, { recursive: true });
+    fs.writeFileSync(path.join(JOB_DIR, `${job.jobId}.json`), JSON.stringify(job));
+  } catch (err) {
+    console.warn('[jobs] save skipped:', err.message);
+  }
+}
+
+function loadJobs() {
+  try {
+    const cutoff = Date.now() - JOB_TTL_MS;
+    for (const name of fs.readdirSync(JOB_DIR)) {
+      if (!name.endsWith('.json')) continue;
+      const file = path.join(JOB_DIR, name);
+      try {
+        const job = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (!job?.jobId || !job?.uid || job.createdAt < cutoff) { fs.rmSync(file, { force: true }); continue; }
+        jobs.set(job.jobId, job);
+      } catch { fs.rmSync(file, { force: true }); }
+    }
+    if (jobs.size) console.log(`[jobs] restored ${jobs.size}`);
+  } catch { /* first run: the folder does not exist yet */ }
+}
+
 setInterval(() => {
   const cutoff = Date.now() - JOB_TTL_MS;
   for (const [id, job] of jobs) {
-    if (job.createdAt < cutoff) jobs.delete(id);
+    if (job.createdAt < cutoff) {
+      jobs.delete(id);
+      try { fs.rmSync(path.join(JOB_DIR, `${id}.json`), { force: true }); } catch { /* ignore */ }
+    }
   }
   for (const [uid, at] of lastCall) if (Date.now() - at > 10 * 60 * 1000) lastCall.delete(uid);
 }, 10 * 60 * 1000).unref();
@@ -262,6 +295,99 @@ function editIsFaithful(original, edited) {
   return overlap >= 0.9 && ratio >= 0.85 && ratio <= 1.15;
 }
 
+/* ---------------- long lessons: continue instead of truncating ---------------- */
+const srtMs = raw => {
+  const s = String(raw).trim().replace(',', '.').replace(/\s+/g, '');
+  const m = s.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?$/);
+  if (!m) return null;
+  return ((Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000)
+    + Number((((m[4] || '0') + '000').slice(0, 3)));
+};
+
+const parseSrtCues = srt => {
+  const clean = String(srt || '').replace(/```[a-z]*/gi, '').replace(/```/g, '').replace(/\r/g, '');
+  const cues = [];
+  let cur = null;
+  for (const rawLine of clean.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const arrow = line.match(/^(\S+)\s*-->\s*(\S+)/);
+    if (arrow) {
+      const start = srtMs(arrow[1]);
+      const end = srtMs(arrow[2]);
+      if (start === null || end === null) continue;
+      cur = { start, end, text: [] };
+      cues.push(cur);
+      continue;
+    }
+    if (/^\d{1,4}$/.test(line)) continue;
+    if (cur) cur.text.push(line);
+  }
+  return cues
+    .map(cue => ({ start: cue.start, end: cue.end, text: cue.text.join(' ').replace(/\s+/g, ' ').trim() }))
+    .filter(cue => cue.text);
+};
+
+const renderSrt = cues => cues
+  .map((cue, i) => `${i + 1}\n${formatSrtTime(cue.start)} --> ${formatSrtTime(cue.end)}\n${cue.text}`)
+  .join('\n\n') + '\n';
+
+/* A continuation restarts timestamps near zero; shift it to begin right
+   after the last cue, then keep every cue ordered. */
+/* A continuation repeats the last words it was given as context, so the
+   repeated cue at the seam is dropped instead of doubling the lesson. */
+function appendSrt(baseSrt, moreSrt, limitMs = null) {
+  const base = parseSrtCues(baseSrt);
+  const more = parseSrtCues(moreSrt);
+  if (!base.length || !more.length) return baseSrt;
+
+  const words = text => text
+    .replace(/[.,!?;:…"׳״'()\-]/g, ' ')
+    .split(/\s+/).filter(Boolean);
+  const tailWords = new Set(words(base[base.length - 1].text).slice(-8));
+  const repeated = cue => {
+    const cueWords = words(cue.text);
+    if (!cueWords.length || cueWords.length > 14) return false;
+    const shared = cueWords.filter(w => tailWords.has(w)).length;
+    return shared >= 4 && shared / cueWords.length >= 0.5;
+  };
+  let skip = 0;
+  while (skip < 2 && skip < more.length && repeated(more[skip])) skip++;
+  const rest = more.slice(skip);
+  if (!rest.length) return baseSrt;
+
+  const lastEnd = base[base.length - 1].end;
+  const shift = rest[0].start > lastEnd - 700 ? 0 : lastEnd - rest[0].start;
+  const cues = base.slice();
+  let prevEnd = lastEnd;
+  for (const cue of rest) {
+    const text = cue.text;
+    if (!text) continue;
+    const start = Math.max(cue.start + shift, prevEnd);
+    if (limitMs !== null && start > limitMs + 2000) continue;
+    const end = Math.max(cue.end + shift, start + 300);
+    cues.push({ start, end, text });
+    prevEnd = end;
+  }
+  return renderSrt(cues);
+}
+
+/* The last complete cues, so the model knows exactly where to carry on. */
+function tailForContinuation(srt, maxChars = 900) {
+  const cues = parseSrtCues(srt);
+  const tail = [];
+  let chars = 0;
+  for (let i = cues.length - 1; i >= 0 && tail.length < 4; i--) {
+    const cue = cues[i];
+    chars += cue.text.length + 40;
+    if (chars > maxChars && tail.length >= 2) break;
+    tail.unshift(`${formatSrtTime(cue.start)} --> ${formatSrtTime(cue.end)}\n${cue.text}`);
+  }
+  return tail.join('\n');
+}
+
+const CONTINUE_INSTRUCTIONS = tail => `המשך לתמלל את אותו קובץ השמע, מהנקודה שממשיכה אחרי הבלוק האחרון שסופק — בלי לחזור על טקסט קיים. שמור על אותו פורמט SRT והמשך זמנים רצופים מהנקודה שבה הפסקת. אם השמע נגמר, החזר רק את מה שנשמע, בלי להמציא.\n\nסוף התמלול עד כה (להקשר בלבד):\n${tail}`;
+
 /* ---------------- Gemini ---------------- */
 const PASS1_INSTRUCTIONS = `
 ==============================
@@ -361,18 +487,21 @@ async function runTranscription(jobId, { fileUri, mimeType, modelName, contextPa
   let activeModel = ALLOWED_MODELS.has(modelName) ? modelName : 'gemini-3.5-flash-lite';
 
   try {
-    const parts = [{ fileData: { mimeType: mimeType || 'audio/mpeg', fileUri } }];
-    if (contextPayload && contextPayload.trim()) {
-      const cleanCtx = contextPayload.replace(/[\u0000-\u001F"']/g, '').slice(0, MAX_PROMPT_CTX_CHARS);
-      parts.push({ text: `[מושגים לעיון בלבד: <<${cleanCtx}>>]` });
-    }
+    const buildParts = extra => {
+      const out = [{ fileData: { mimeType: mimeType || 'audio/mpeg', fileUri } }];
+      if (extra) out.push({ text: extra });
+      return out;
+    };
+    const contextText = contextPayload && contextPayload.trim()
+      ? `[מושגים לעיון בלבד: <<${contextPayload.replace(/[\u0000-\u001F"']/g, '').slice(0, MAX_PROMPT_CTX_CHARS)}>>]`
+      : '';
 
     let pass1 = null;
     let lastError = '';
     for (let attempt = 1; attempt <= 3; attempt++) {
       const res = await geminiJSON(activeModel, apiKey, {
         systemInstruction: { parts: [{ text: PASS1_INSTRUCTIONS }] },
-        contents: [{ parts }],
+        contents: [{ parts: buildParts(contextText) }],
         generationConfig: { maxOutputTokens: 65536, temperature: 0.1, topP: 0.05, topK: 10 }
       }, controller.signal);
 
@@ -388,24 +517,63 @@ async function runTranscription(jobId, { fileUri, mimeType, modelName, contextPa
 
     if (!pass1) throw new Error(lastError || 'התמלול נכשל בשלב הראשון.');
     const rawText = pass1?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
-    const finishReason = pass1?.candidates?.[0]?.finishReason;
-    const truncated = finishReason === 'MAX_TOKENS';
     if (!rawText.trim()) throw new Error('לא התקבל טקסט מהמודל. ייתכן שהשמע שקט מדי.');
 
-    let finalSrt = rawText;
-    try {
-      const pass2 = await geminiJSON(PASS2_MODEL, apiKey, {
-        systemInstruction: { parts: [{ text: PASS2_INSTRUCTIONS }] },
-        contents: [{ role: 'user', parts: [{ text: rawText }] }],
-        generationConfig: { maxOutputTokens: 65536, temperature: 0.1 }
-      }, controller.signal);
-      if (pass2.ok) {
+    const limitMs = Number(durationSec) > 0 ? Number(durationSec) * 1000 : null;
+    const rawPieces = [rawText];
+    const accumulated = () => rawPieces.slice(1)
+      .reduce((srt, piece) => appendSrt(srt, piece, limitMs), rawText);
+
+    /* A long shiur can hit the output cap. Ask for the rest instead of
+       silently losing the end of the lesson. */
+    let truncated = pass1?.candidates?.[0]?.finishReason === 'MAX_TOKENS';
+    for (let round = 0; truncated && round < 8; round++) {
+      try {
+        const cont = await geminiJSON(activeModel, apiKey, {
+          systemInstruction: { parts: [{ text: PASS1_INSTRUCTIONS }] },
+          contents: [{ parts: buildParts(CONTINUE_INSTRUCTIONS(tailForContinuation(accumulated()))) }],
+          generationConfig: { maxOutputTokens: 65536, temperature: 0.1, topP: 0.05, topK: 10 }
+        }, controller.signal);
+        if (!cont.ok) break;
+        const more = cont.data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
+        if (!more.trim()) break;
+        /* A full re-transcription of the file instead of a continuation would
+           loop without getting further; stop instead of duplicating the lesson. */
+        if (parseSrtCues(more).length >= parseSrtCues(accumulated()).length) {
+          console.warn('[continue] no progress, stopped');
+          break;
+        }
+        rawPieces.push(more);
+        truncated = cont.data?.candidates?.[0]?.finishReason === 'MAX_TOKENS';
+      } catch (err) {
+        console.warn('[continue] stopped:', err.message);
+        break;
+      }
+    }
+
+    /* The language tidy runs on each piece, so a long shiur gets the same
+       correction as a short one instead of one call that would be cut. */
+    const tidy = async text => {
+      try {
+        const pass2 = await geminiJSON(PASS2_MODEL, apiKey, {
+          systemInstruction: { parts: [{ text: PASS2_INSTRUCTIONS }] },
+          contents: [{ role: 'user', parts: [{ text }] }],
+          generationConfig: { maxOutputTokens: 65536, temperature: 0.1 }
+        }, controller.signal);
+        if (!pass2.ok) return text;
         const edited = pass2.data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
         const cut = pass2.data?.candidates?.[0]?.finishReason === 'MAX_TOKENS';
-        if (edited && edited.includes('-->') && !cut && editIsFaithful(rawText, edited)) finalSrt = edited;
+        return edited && edited.includes('-->') && !cut && editIsFaithful(text, edited) ? edited : text;
+      } catch (err) {
+        console.warn('[pass2] skipped:', err.message);
+        return text;
       }
-    } catch (err) {
-      console.warn('[pass2] skipped:', err.message);
+    };
+
+    let finalSrt = '';
+    for (const piece of rawPieces) {
+      const tidied = await tidy(piece);
+      finalSrt = finalSrt ? appendSrt(finalSrt, tidied, limitMs) : tidied;
     }
 
     job.status = 'completed';
@@ -421,6 +589,7 @@ async function runTranscription(jobId, { fileUri, mimeType, modelName, contextPa
   } finally {
     clearTimeout(timer);
     job.updatedAt = Date.now();
+    saveJob(job);
     try {
       const fileId = String(fileUri).match(/files\/[a-zA-Z0-9_-]+/);
       if (fileId) await fetch(`${GEMINI}/v1beta/${fileId[0]}?key=${encodeURIComponent(apiKey)}`, { method: 'DELETE' });
@@ -433,7 +602,12 @@ async function handleApi(req, res, url) {
   const { pathname } = url;
 
   if (pathname === '/api/health') {
-    return sendJSON(res, 200, { status: 'ok', project: PROJECT_ID, time: new Date().toISOString() });
+    return sendJSON(res, 200, {
+      status: 'ok',
+      project: PROJECT_ID,
+      build: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || 'dev',
+      time: new Date().toISOString()
+    });
   }
 
   if (pathname === '/api/transcribe' && req.method === 'POST') {
@@ -453,7 +627,9 @@ async function handleApi(req, res, url) {
     }
 
     const jobId = randomUUID();
-    jobs.set(jobId, { jobId, uid: user.sub, status: 'processing', createdAt: Date.now(), updatedAt: Date.now() });
+    const job = { jobId, uid: user.sub, status: 'processing', createdAt: Date.now(), updatedAt: Date.now() };
+    jobs.set(jobId, job);
+    saveJob(job);
     sendJSON(res, 202, { jobId });
     runTranscription(jobId, {
       fileUri, mimeType, modelName,
@@ -462,7 +638,7 @@ async function handleApi(req, res, url) {
       apiKey
     }).catch(err => {
       const job = jobs.get(jobId);
-      if (job) { job.status = 'error'; job.error = err.message || 'שגיאה פנימית'; }
+      if (job) { job.status = 'error'; job.error = err.message || 'שגיאה פנימית'; job.updatedAt = Date.now(); saveJob(job); }
     });
     return;
   }
@@ -589,6 +765,8 @@ const server = http.createServer(async (req, res) => {
     fs.createReadStream(file).pipe(res);
   });
 });
+
+loadJobs();
 
 server.listen(PORT, HOST, () => {
   console.log(`הקול כתוב · http://${HOST}:${PORT} · project ${PROJECT_ID}`);

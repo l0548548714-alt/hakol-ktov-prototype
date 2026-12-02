@@ -3,7 +3,7 @@ import { store, uid } from '../store.js';
 import { navigate } from '../router.js';
 import { $, esc, fmtDuration, toast, openModal } from '../ui.js';
 import { GEMINI, MODELS, MODEL_LABELS, FILE_API_LIMIT_MB } from '../config.js';
-import { getApiKey, hasApiKey, setApiKey, testApiKey, maskKey } from '../keys.js';
+import { getApiKey, hasApiKey, setApiKey, testApiKey } from '../keys.js';
 import { startTranscription, jobStatus, ApiError } from '../api.js';
 import { parseSrt, paragraphize, transcriptDuration } from '../srt.js';
 import { putAudio } from '../audio.js';
@@ -36,29 +36,33 @@ const durationOf = file => new Promise(resolve => {
 /* ---- Gemini Files API (same flow as the live studio) ---- */
 async function uploadToGemini(file, apiKey, onProgress) {
   const mimeType = mimeOf(file);
-  const init = await fetch(`${GEMINI}/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: {
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(file.size),
-      'X-Goog-Upload-Header-Content-Type': mimeType,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ file: { display_name: file.name } })
-  });
-  if (!init.ok) {
-    let msg = '';
-    try { msg = (await init.json())?.error?.message || ''; } catch { /* ignore */ }
-    if (init.status === 400 || init.status === 401 || init.status === 403) {
-      throw new Error(`מפתח ה-API אינו תקין או שאינו פעיל. ${msg}`);
-    }
-    throw new Error(`גוגל סירבה לפתוח העלאה (${init.status}). ${msg}`);
-  }
-  const uploadUrl = init.headers.get('x-goog-upload-url');
-  if (!uploadUrl) throw new Error('גוגל לא החזירה כתובת העלאה.');
 
-  const uploaded = await new Promise((resolve, reject) => {
+  const openUpload = async () => {
+    const init = await fetch(`${GEMINI}/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(file.size),
+        'X-Goog-Upload-Header-Content-Type': mimeType,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ file: { display_name: file.name } })
+    });
+    if (!init.ok) {
+      let msg = '';
+      try { msg = (await init.json())?.error?.message || ''; } catch { /* ignore */ }
+      if (init.status === 400 || init.status === 401 || init.status === 403) {
+        throw new Error(`מפתח ה-API אינו תקין או שאינו פעיל. ${msg}`);
+      }
+      throw new Error(`גוגל סירבה לפתוח העלאה (${init.status}). ${msg}`);
+    }
+    const uploadUrl = init.headers.get('x-goog-upload-url');
+    if (!uploadUrl) throw new Error('גוגל לא החזירה כתובת העלאה.');
+    return uploadUrl;
+  };
+
+  const sendFile = uploadUrl => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', uploadUrl, true);
     xhr.setRequestHeader('X-Goog-Upload-Command', 'upload, finalize');
@@ -71,13 +75,33 @@ async function uploadToGemini(file, apiKey, onProgress) {
         try { resolve(JSON.parse(xhr.responseText).file); }
         catch { reject(new Error('תשובת ההעלאה מגוגל אינה קריאה.')); }
       } else {
-        reject(new Error(`העלאת השמע נכשלה (${xhr.status}).`));
+        const err = new Error(`העלאת השמע נכשלה (${xhr.status}).`);
+        err.retryable = xhr.status >= 500;
+        reject(err);
       }
     };
-    xhr.onerror = () => reject(new Error('ההעלאה לגוגל נכשלה — בדקו את החיבור.'));
+    xhr.onerror = () => {
+      const err = new Error('ההעלאה לגוגל נכשלה — בדקו את החיבור.');
+      err.retryable = true;
+      reject(err);
+    };
     xhr.send(file);
   });
-  return { ...uploaded, mimeType };
+
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const uploadUrl = await openUpload();
+      if (attempt > 1 && onProgress) onProgress(0);
+      const uploaded = await sendFile(uploadUrl);
+      return { ...uploaded, mimeType };
+    } catch (err) {
+      lastError = err;
+      if (!err.retryable || attempt === 3) throw err;
+      await sleep(1500 * attempt);
+    }
+  }
+  throw lastError;
 }
 
 async function waitUntilActive(file, apiKey, onTick) {
@@ -113,19 +137,11 @@ export function render() {
     <div>
       <div class="eyebrow">תמלול חדש</div>
       <h1 class="page-title">שיעור חדש לאולפן</h1>
-      <p class="page-sub">מעלים קובץ שמע, בוחרים מודל ומילון — והתמלול רץ בשרת. הכול אמיתי: גוגל מתמללת, אתם מאמתים.</p>
+      <p class="page-sub">מעלים קובץ, בוחרים מודל ומילון, ומתמללים. בסיום נפתחת סביבת העבודה — לאימות המילים, למקורות ולייצוא.</p>
     </div>
     <div class="page-head__actions">
       <button class="btn btn--ghost" data-go="/dashboard">${icon('arrowRight', 16)} חזרה ללוח הבקרה</button>
     </div>
-  </div>
-
-  <div class="mini-steps" aria-label="שלבי התמלול">
-    <div class="mini-step is-on"><i>1</i><b>בוחרים קובץ</b><span>גרירה או בחירה</span></div>
-    <div class="mini-step"><i>2</i><b>מגדירים</b><span>מודל ומילון</span></div>
-    <div class="mini-step"><i>3</i><b>מתחילים</b><span>התמלול רץ בשרת</span></div>
-    <div class="spacer"></div>
-    <span class="tiny muted mini-steps__hint">${icon('key', 12)} נדרש מפתח Gemini אישי — ${hasApiKey() ? `שמור (${maskKey(getApiKey())})` : 'טרם הוזן'}</span>
   </div>
 
   <div class="new-grid">
@@ -145,15 +161,14 @@ export function render() {
       <div id="fileArea"></div>
 
       <div class="card card--pad" style="margin-top:16px">
-        <div class="row" style="margin-bottom:12px">
-          <span class="stat-card__icon">${icon('book', 15)}</span>
-          <b style="font-size:13px">מילון מונחים והנחיות</b>
+        <div class="section-head" style="margin-bottom:14px">
+          <h2>הגדרות השיעור</h2>
           <div class="spacer"></div>
-          <button class="btn btn--ghost btn--sm" data-go="/glossary">ניהול המילון ${icon('external', 13)}</button>
+          <button class="btn btn--ghost btn--sm" data-go="/glossary">עריכת המילון ${icon('external', 13)}</button>
         </div>
-        <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:12px">
+        <div class="grid" style="grid-template-columns:1fr 1fr;gap:14px">
           <div class="field">
-            <label class="field__label" for="glossarySel">מילון פעיל</label>
+            <label class="field__label" for="glossarySel">מילון מונחים</label>
             <select class="select" id="glossarySel">
               <option value="torah">מילון תורני (${store.state.glossary.length} מונחים)</option>
               <option value="none">ללא מילון</option>
@@ -165,18 +180,11 @@ export function render() {
               ${folders.map(f => `<option value="${f.id}" ${f.id === 'parasha' ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
             </select>
           </div>
-          <div class="field">
-            <label class="field__label" for="speakersSel">זיהוי דוברים</label>
-            <select class="select" id="speakersSel">
-              <option value="auto">אוטומטי לפי קול</option>
-              <option value="1">דובר אחד</option>
-              <option value="2">שני דוברים</option>
-            </select>
-          </div>
         </div>
-        <div class="field" style="margin-top:12px">
-          <label class="field__label" for="prompt">הנחיה למודל <span class="tiny muted">(אופציונלי)</span></label>
-          <textarea class="textarea" id="prompt" placeholder="לדוגמה: שיעור תורני בעברית, לשון ישיבתית, שמות פרשנים — רש״י, רמב״ן, רמב״ם. יש לשמור על מונחים כמו 'סוגיא' ו'מידת הדין'.">שיעור תורני בעברית, לשון ישיבתית. שמות פרשנים: רש״י, רמב״ן, רמב״ם, מדרש. לשמור על המונחים כפי שנאמרו.</textarea>
+        <div class="field" style="margin-top:16px">
+          <label class="field__label" for="prompt">הנחיה אישית <span class="tiny muted">(רשות)</span></label>
+          <textarea class="textarea" id="prompt" rows="3" placeholder="שמות רבנים, ספרים או מונחים שצריך לכתוב בדיוק. אפשר להשאיר ריק."></textarea>
+          <div class="field__hint tiny muted">ריק כברירת מחדל — התמלול יעבוד לפי המודל והמילון בלבד.</div>
         </div>
       </div>
     </div>
@@ -202,14 +210,8 @@ export function render() {
             </select>
           </div>
 
-          <div>
-            <div class="tone-row"><span class="tone-row__text">פיסוק אוטומטי<small>פסיקים, נקודות וסימני שאלה</small></span>
-              <label class="switch"><input type="checkbox" id="setPunct" checked><span class="switch__track"><span class="switch__thumb"></span></span></label></div>
-            <div class="tone-row"><span class="tone-row__text">חותמות זמן<small>סנכרון כל פסקה לשמע</small></span>
-              <label class="switch"><input type="checkbox" id="setTime" checked><span class="switch__track"><span class="switch__thumb"></span></span></label></div>
-            <div class="tone-row"><span class="tone-row__text">זיהוי דוברים<small>תיוג "הרב" / "שואל"</small></span>
-              <label class="switch"><input type="checkbox" id="setSpeakers" checked><span class="switch__track"><span class="switch__thumb"></span></span></label></div>
-          </div>
+          <div class="tone-row"><span class="tone-row__text">זיהוי דוברים<small>תיוג „הרב” / „שואל” בתוך הפסקה</small></span>
+            <label class="switch"><input type="checkbox" id="setSpeakers" checked><span class="switch__track"><span class="switch__thumb"></span></span></label></div>
 
           <div class="progress-panel" id="progressPanel" hidden>
             <h4 id="progTitle">מתמלל…</h4>
@@ -228,15 +230,6 @@ export function render() {
         </div>
       </div>
 
-      <div class="card card--pad" style="margin-top:14px;background:var(--surface-2)">
-        <div class="row" style="align-items:flex-start">
-          ${icon('info', 17)}
-          <div class="tiny" style="line-height:1.7;color:var(--muted)">
-            <b style="color:var(--ink);font-size:12px">איך זה עובד?</b><br>
-            הקובץ עולה ל-Gemini Files API, השרת מתמלל אותו בשני שלבים (תמלול + עריכת לשון), מנרמל את חותמות הזמן ומחזיר SRT. הפסקאות והנגן נבנים מהזמנים האמיתיים.
-          </div>
-        </div>
-      </div>
     </aside>
   </div>`;
 }
@@ -345,6 +338,21 @@ export function mount(root) {
   };
   const setPct = pct => { $('#progBar').style.width = `${Math.max(2, Math.min(100, pct))}%`; };
 
+  /* One dropped request should not throw away a transcription that is still
+     running on the server — retry briefly before giving up. */
+  const pollJob = async id => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await jobStatus(id);
+      } catch (err) {
+        const status = err instanceof ApiError ? err.status : 0;
+        const fatal = status === 401 || status === 403 || status === 404;
+        if (fatal || attempt >= 5) throw err;
+        await sleep(2000 + attempt * 2000);
+      }
+    }
+  };
+
   /* the real job */
   const run = async () => {
     const apiKey = getApiKey();
@@ -406,7 +414,7 @@ export function mount(root) {
       while (true) {
         await sleep(ticks === 0 ? 2500 : 4000);
         ticks++;
-        job = await jobStatus(jobId);
+        job = await pollJob(jobId);
         setPct(Math.min(92, 36 + ticks * 1.1));
         if (job.status === 'processing') {
           $('#progSub').textContent = ticks < 3
