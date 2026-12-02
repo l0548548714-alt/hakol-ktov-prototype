@@ -26,7 +26,7 @@ const PASS2_MODEL = 'gemini-3.5-flash-lite';
 const ALLOWED_MODELS = new Set(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash']);
 const MAX_PROMPT_CTX_CHARS = 8000;
 /* עולה בכל שינוי מהותי בפרומפט, כדי שאפשר יהיה להשוות תמלולים בין גרסאות. */
-const PROMPT_VERSION = 'v3';
+const PROMPT_VERSION = 'v4';
 const JOB_TTL_MS = 3 * 60 * 60 * 1000;
 
 const root = __dirname;
@@ -277,24 +277,37 @@ function normalizeSRT(srt, durationSec) {
   return out.join('\n\n') + '\n';
 }
 
-/* A "language tidy-up" pass may only fix single words. If it rewrites the
-   lesson, it is rejected (same guard as the live backend). */
+/* A "language tidy-up" pass may only fix single words. The lesson has to stay
+   whole: the same blocks and the same words in the same order, up to a handful
+   of repaired mishearings — otherwise the edit is rejected. */
 function editIsFaithful(original, edited) {
   const words = text => String(text || '')
     .replace(/\d{1,2}:\d{2}:\d{2}[,.]+[\d]{0,3}/g, ' ')
     .replace(/-->/g, ' ')
     .replace(/^\s*\d{1,4}\s*$/gm, ' ')
     .split(/\s+/).filter(Boolean);
+  const cues = text => (String(text || '').match(/-->/g) || []).length;
+
+  /* No block may be merged, split or renumbered. */
+  if (cues(original) !== cues(edited)) return false;
+
   const before = words(original);
   const after = words(edited);
   if (!before.length || !after.length) return false;
+
+  /* Not one word may be added or lost: a word that disappears from the text
+     cannot be recovered, and a word that was never said is an invention. */
+  if (after.length !== before.length) return false;
+
   const counts = list => list.reduce((map, w) => { map[w] = (map[w] || 0) + 1; return map; }, {});
   const cb = counts(after);
   let shared = 0;
   for (const [word, n] of Object.entries(counts(before))) shared += Math.min(n, cb[word] || 0);
-  const overlap = shared / Math.max(before.length, after.length);
-  const ratio = after.length / before.length;
-  return overlap >= 0.9 && ratio >= 0.85 && ratio <= 1.15;
+
+  /* Only a few words may be swapped for the word that was really said. */
+  const replaced = before.length - shared;
+  const limit = Math.min(6, Math.max(2, Math.round(before.length * 0.01)));
+  return replaced <= limit;
 }
 
 /* ---------------- long lessons: continue instead of truncating ---------------- */
@@ -398,11 +411,21 @@ const PASS1_INSTRUCTIONS = `
 אתה מערכת תמלול חכמה המיועדת לעולם הישיבות ושיעורי התורה. עליך לפעול על פי עקרונות לוגיים, ולא רק על פי שמיעה עיוורת.
 האודיו הוא מקור האמת היחיד. תפקידך לתעד במדויק, ולא לפרש או להשלים.
 
+[שכבה 0 — חוזה נאמנות: מילולי, לא עריכה]
+התמלול הוא מה שהרב אמר, מילה במילה, בסדר שבו נאמרו. אתה כותב, לא עורך.
+- אסור לדלג, לקצר, לסכם, לאחד משפטים, להשמיט חזרה או "לנקות" גמגום — כל מה שנשמע נכתב.
+- אסור להחליף מילה במילה נרדפת, "לתקן" את לשונו של הדובר, לשנות סדר מילים, או להוסיף מילה שלא נשמעה.
+- אסור להפוך עברית ליידיש/ארמית או להיפך, ואסור לתרגם.
+- מותר רק: פיסוק, חלוקה לבלוקים, ותעתיק נכון של אותה המילה שנשמעה.
+- מילה שלא נשמעה בבירור אינה "ניחוש הגיוני": כתוב מה שנשמע ואחריו [לא ברור].
+- מבחן הנאמנות: כל מילה שהרב אמר מופיעה בתמלול, וכל מילה בתמלול נאמרה.
+
 ==============================
 שכבה 1: זיהוי סגנון חכם ודינמי
 ==============================
 לפני החלת כללים, צבור ראיות מ-3 מקורות (אוצר מילים, הגייה, נושא).
 החל את הסגנון (ישיבתי-אשכנזי / ישיבתי-ספרדי / מודרני) רק כשיש עקביות.
+הסגנון משמש לקרוא נכון את ההגייה — לא לשינוי מילים ולא ל"תיקון" לשונו של הדובר.
 - מנגנון נעילה דינמי: הסגנון יכול להתעדכן במהלך השיעור, אך רק לאחר הצטברות ראיות חדשות ומובהקות.
 
 ==============================
@@ -431,7 +454,7 @@ const PASS1_INSTRUCTIONS = `
 שכבה 4: דירוג ודאות וקוטל הזיות
 ==============================
 - HIGH: תמלל כרגיל.
-- MEDIUM: תמלל את המונח התקני ואחריו הסימון [לא ברור] (לדוגמה: "אומר התוספות [לא ברור]").
+- MEDIUM: כתוב בדיוק מה שנשמע ואחריו [לא ברור], בלי להחליף למונח אחר (לדוגמה: "אומר התוספות [לא ברור]").
 - LOW: השאר תעתיק פונטי בסיסי ואחריו [לא ברור] (לדוגמה: "הטוייספס [לא ברור]").
 - סימון אחד בכל התמלול: [לא ברור]. אין להשתמש ב-[?] או בכל סימון אחר.
 - רעשי רקע/חפיפת דיבור: אם יש חיתוך אודיו שלא מאפשר הבנה, סמן [לא ברור]. אל תנחש לפי ההקשר!
@@ -472,7 +495,10 @@ const PASS2_INSTRUCTIONS = `
 2. התיקון חד-משמעי ואין לו אפשרות סבירה אחרת.
 
 חוק "שב ואל תעשה": אם יש ספק — אל תיגע. עדיף להשאיר שגיאה קטנה מאשר לערוך מחדש טקסט תקין.
-אסור לשנות חותמות זמן, לאחד או לפצל בלוקים, או לשכתב תחביר.
+אסור להוסיף, להשמיט או לאחד מילים, לאחד או לפצל בלוקים, לשנות את סדרם, או לשכתב משפט.
+אסור לשנות חותמות זמן, את מספר הבלוקים או את המספור.
+החזר את אותו מספר בלוקים בדיוק, עם אותם זמנים, ואותו מספר מילים — מילה שהוחלפה נחשבת מילה אחת.
+אם מילה אינה ודאית לחלוטין — השאר אותה כפי שהיא; טקסט שנשמט מהתמלול אינו ניתן להחזרה.
 אל תתרגם ואל ת"תקן" טקסט ביידיש או בארמית — הוא נשאר כפי שנשמע.
 החזר אך ורק טקסט גולמי בתקן SRT, ללא Markdown וללא הקדמות.`;
 
